@@ -1,4 +1,7 @@
 <script setup>
+import {
+  Bell, CalendarDays, CircleCheck, Clock, Inbox, ListTodo, Menu, PartyPopper, Pencil, Plus, Settings, Sun,
+} from 'lucide-vue-next';
 import { computed, onMounted, ref } from 'vue';
 import { api, setUnauthorizedHandler } from './api.js';
 import { dayDiff, formatDue } from './dates.js';
@@ -105,11 +108,11 @@ const open = computed(() => tasks.value.filter((t) => !t.done));
 const overdue = (t) => t.due_at && new Date(t.due_at) < new Date();
 
 const views = computed(() => [
-  { key: 'today', label: 'Aujourd’hui', count: open.value.filter((t) => t.due_at && dayDiff(t.due_at) <= 0).length },
-  { key: 'upcoming', label: 'À venir', count: open.value.filter((t) => t.due_at && dayDiff(t.due_at) > 0).length },
-  { key: 'inbox', label: 'Sans projet', count: open.value.filter((t) => !t.project_id).length },
-  { key: 'all', label: 'Toutes', count: open.value.length },
-  { key: 'done', label: 'Terminées', count: null },
+  { key: 'today', label: 'Aujourd’hui', icon: Sun, count: open.value.filter((t) => t.due_at && dayDiff(t.due_at) <= 0).length },
+  { key: 'upcoming', label: 'À venir', icon: CalendarDays, count: open.value.filter((t) => t.due_at && dayDiff(t.due_at) > 0).length },
+  { key: 'inbox', label: 'Sans projet', icon: Inbox, count: open.value.filter((t) => !t.project_id).length },
+  { key: 'all', label: 'Toutes', icon: ListTodo, count: open.value.length },
+  { key: 'done', label: 'Terminées', icon: CircleCheck, count: null },
 ]);
 
 const title = computed(() => {
@@ -238,36 +241,38 @@ async function deleteProject() {
           v-for="v in views" :key="v.key" class="nav-item" :class="{ active: view === v.key }"
           @click="select(v.key)"
         >
-          <span>{{ v.label }}</span>
+          <span class="nav-label"><component :is="v.icon" :size="18" aria-hidden="true" />{{ v.label }}</span>
           <span v-if="v.key === 'today' && overdueCount" class="badge danger" :title="`${overdueCount} en retard`">{{ v.count }}</span>
           <span v-else-if="v.count" class="badge">{{ v.count }}</span>
         </button>
         <div class="nav-title">
           <span>Projets</span>
-          <button class="icon" title="Nouveau projet" aria-label="Nouveau projet" @click="editingProject = {}">＋</button>
+          <button class="icon" title="Nouveau projet" aria-label="Nouveau projet" @click="editingProject = {}"><Plus :size="18" /></button>
         </div>
         <button
           v-for="p in projects" :key="p.id" class="nav-item" :class="{ active: view === p.id }"
           @click="select(p.id)"
         >
-          <span><i class="dot" :style="{ background: p.color }"></i>{{ p.name }}</span>
+          <span class="nav-label"><i class="dot" :style="{ background: p.color }"></i>{{ p.name }}</span>
           <span v-if="p.open_count" class="badge">{{ p.open_count }}</span>
         </button>
       </nav>
-      <button class="nav-item settings" @click="showSettings = true; menuOpen = false">⚙︎ Réglages</button>
+      <button class="nav-item settings" @click="showSettings = true; menuOpen = false">
+        <span class="nav-label"><Settings :size="18" aria-hidden="true" />Réglages</span>
+      </button>
     </aside>
     <div class="scrim" @click="menuOpen = false"></div>
 
     <main class="content">
       <header class="topbar">
-        <button class="icon menu" aria-label="Menu" @click="menuOpen = !menuOpen">☰</button>
+        <button class="icon menu" aria-label="Menu" @click="menuOpen = !menuOpen"><Menu :size="22" /></button>
         <h1>{{ title }}</h1>
         <button
           v-if="typeof view === 'number'" class="icon" title="Modifier le projet" aria-label="Modifier le projet"
           @click="editingProject = projectById[view]"
-        >✎</button>
+        ><Pencil :size="18" /></button>
         <span class="spacer"></span>
-        <button class="primary" @click="newTask">＋ Tâche</button>
+        <button class="primary with-icon" @click="newTask"><Plus :size="18" aria-hidden="true" />Tâche</button>
       </header>
 
       <form v-if="view !== 'done'" class="quick-add" @submit.prevent="quickAdd">
@@ -281,7 +286,8 @@ async function deleteProject() {
             <span class="task-title">{{ t.title }}</span>
             <span class="meta">
               <span v-if="t.due_at" class="due" :class="{ late: !t.done && overdue(t) }">
-                {{ formatDue(t.due_at) }}<template v-if="t.reminder_minutes !== null && !t.done"> · 🔔</template>
+                <Clock :size="14" aria-hidden="true" />{{ formatDue(t.due_at) }}
+                <Bell v-if="t.reminder_minutes !== null && !t.done" :size="14" aria-label="Rappel actif" />
               </span>
               <span v-if="t.project_id && typeof view !== 'number'" class="project">
                 <i class="dot" :style="{ background: projectById[t.project_id]?.color }"></i>{{ projectById[t.project_id]?.name }}
@@ -290,7 +296,7 @@ async function deleteProject() {
             </span>
           </button>
         </li>
-        <li v-if="!visible.length" class="empty">Rien ici 🎉</li>
+        <li v-if="!visible.length" class="empty"><PartyPopper :size="36" aria-hidden="true" /><span>Rien ici</span></li>
       </ul>
     </main>
 
