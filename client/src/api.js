@@ -34,6 +34,10 @@ export const api = {
   createProject: (p) => call('POST', '/projects', p),
   updateProject: (id, p) => call('PATCH', `/projects/${id}`, p),
   deleteProject: (id) => call('DELETE', `/projects/${id}`),
+  addStage: (projectId, name) => call('POST', `/projects/${projectId}/stages`, { name }),
+  renameStage: (projectId, id, name) => call('PATCH', `/projects/${projectId}/stages/${id}`, { name }),
+  reorderStages: (projectId, ids) => call('PUT', `/projects/${projectId}/stages/order`, { ids }),
+  deleteStage: (projectId, id) => call('DELETE', `/projects/${projectId}/stages/${id}`),
 
   tasks: () => call('GET', '/tasks'),
   createTask: (t) => call('POST', '/tasks', t),

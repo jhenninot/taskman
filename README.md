@@ -5,6 +5,7 @@ Gestionnaire de tâches auto-hébergé : projets, tâches avec échéance, rappe
 - **Serveur** : Node 22 + Express 5, base SQLite (un fichier dans `/data`)
 - **Interface** : Vue 3 + Vite, PWA (service worker, manifest, mode hors ligne pour l'interface)
 - **Sécurité** : connexion par identifiant + mot de passe (bcrypt), session dans un cookie `HttpOnly` / `SameSite=Strict`, limitation des tentatives de connexion
+- **Kanban** : chaque projet a une vue Liste et une vue Kanban (glisser-déposer, appui long sur mobile). Étapes Todo et Terminé fixes, étapes intermédiaires réglables dans « Modifier le projet ». Supprimer une étape envoie ses tâches dans l'étape précédente.
 - **Rappels** : Web Push (VAPID). Le serveur vérifie les échéances toutes les 30 s et prévient tous les appareils abonnés, même appli fermée. Par défaut : 1 h avant l'échéance (modifiable par tâche).
 
 ## Déploiement avec Docker
@@ -64,5 +65,6 @@ Toutes les routes sauf `/api/health` et `/api/auth/login` demandent une session.
 
 - `POST /api/auth/login` · `POST /api/auth/logout` · `GET /api/auth/me` · `POST /api/auth/password`
 - `GET|POST /api/projects` · `PATCH|DELETE /api/projects/:id`
-- `GET /api/tasks?project_id=<id|none>&done=<0|1>` · `POST /api/tasks` · `GET|PATCH|DELETE /api/tasks/:id`
+- `GET|POST /api/projects/:id/stages` · `PUT /api/projects/:id/stages/order` (`{ ids }` des étapes intermédiaires) · `PATCH|DELETE /api/projects/:id/stages/:stageId`
+- `GET /api/tasks?project_id=<id|none>&done=<0|1>` · `POST /api/tasks` · `GET|PATCH|DELETE /api/tasks/:id` (`stage_id`, `position` pour le Kanban ; `done` reste synchronisé avec l'étape Terminé)
 - `GET /api/push/public-key` · `POST /api/push/subscribe` · `POST /api/push/unsubscribe` · `POST /api/push/test`

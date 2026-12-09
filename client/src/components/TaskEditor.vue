@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { REMINDER_CHOICES, fromLocalInput, toLocalInput } from '../dates.js';
 
 const props = defineProps({
@@ -17,7 +17,14 @@ const form = reactive({
   due: toLocalInput(props.task.due_at),
   reminder_minutes: props.task.id ? props.task.reminder_minutes : props.defaultReminder,
   done: props.task.done ?? false,
+  stage_id: props.task.stage_id ?? null,
 });
+// The stage can be picked only within the task's current project; a new project starts in Todo.
+const stages = computed(() => (props.task.id && form.project_id === props.task.project_id
+  ? props.projects.find((p) => p.id === form.project_id)?.stages ?? [] : []));
+function pickStage() {
+  form.done = stages.value.find((s) => s.id === form.stage_id)?.kind === 'done';
+}
 const error = ref('');
 
 function save() {
@@ -26,14 +33,19 @@ function save() {
     return;
   }
   const due_at = fromLocalInput(form.due);
-  emit('save', {
+  const data = {
     title: form.title.trim(),
     notes: form.notes,
     project_id: form.project_id,
     due_at,
     reminder_minutes: due_at ? form.reminder_minutes : null,
     done: form.done,
-  });
+  };
+  if (stages.value.length && form.stage_id !== props.task.stage_id
+    && form.done === (stages.value.find((s) => s.id === form.stage_id)?.kind === 'done')) {
+    data.stage_id = form.stage_id;
+  }
+  emit('save', data);
 }
 </script>
 
@@ -54,6 +66,12 @@ function save() {
         <select v-model="form.project_id">
           <option :value="null">Sans projet</option>
           <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </select>
+      </label>
+      <label v-if="stages.length">
+        Étape
+        <select v-model="form.stage_id" @change="pickStage">
+          <option v-for="s in stages" :key="s.id" :value="s.id">{{ s.name }}</option>
         </select>
       </label>
       <div class="row">

@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const MIGRATIONS = [
+export const MIGRATIONS = [
   `
   CREATE TABLE users (
     id INTEGER PRIMARY KEY,
@@ -60,6 +60,39 @@ const MIGRATIONS = [
     value TEXT NOT NULL
   );
   `,
+  // v2: Kanban stages per project. The first (todo) and last (done) stages are fixed;
+  // "middle" stages are configurable. A task's `done` flag mirrors whether it sits in the done stage.
+  `
+  CREATE TABLE stages (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('todo', 'middle', 'done')),
+    position INTEGER NOT NULL
+  );
+  CREATE INDEX stages_project ON stages(project_id, position);
+
+  ALTER TABLE tasks ADD COLUMN stage_id INTEGER REFERENCES stages(id) ON DELETE SET NULL;
+  ALTER TABLE tasks ADD COLUMN position REAL NOT NULL DEFAULT 0;
+  CREATE INDEX tasks_stage ON tasks(stage_id, position);
+
+  INSERT INTO stages (project_id, name, kind, position)
+    SELECT id, 'Todo', 'todo', 0 FROM projects
+    UNION ALL SELECT id, 'En cours', 'middle', 1 FROM projects
+    UNION ALL SELECT id, 'Terminé', 'done', 2 FROM projects;
+
+  UPDATE tasks SET
+    stage_id = (SELECT s.id FROM stages s WHERE s.project_id = tasks.project_id
+                AND s.kind = CASE WHEN tasks.done THEN 'done' ELSE 'todo' END),
+    position = id
+  WHERE project_id IS NOT NULL;
+  `,
+];
+
+export const DEFAULT_STAGES = [
+  { name: 'Todo', kind: 'todo' },
+  { name: 'En cours', kind: 'middle' },
+  { name: 'Terminé', kind: 'done' },
 ];
 
 export function openDb(file = ':memory:') {

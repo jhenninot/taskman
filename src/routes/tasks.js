@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   badRequest, notFound, optionalDate, optionalMinutes, optionalString, parseId, requiredTitle,
 } from '../validate.js';
+import { stageStore } from '../stages.js';
 import { assertProjectOwned } from './projects.js';
 
 /**
@@ -22,9 +23,17 @@ export function scheduleReminder(dueAt, reminderMinutes, now = new Date()) {
 
 export function taskRoutes(db, { defaultReminderMinutes }) {
   const router = Router();
+  const stages = stageStore(db);
   const get = db.prepare('SELECT * FROM tasks WHERE id = ? AND user_id = ?');
 
   const serialize = (t) => t && { ...t, done: Boolean(t.done) };
+
+  const findStage = (projectId, stageId) => {
+    const id = Number(stageId);
+    const stage = Number.isInteger(id) && db.prepare('SELECT * FROM stages WHERE id = ? AND project_id = ?').get(id, projectId);
+    if (!stage) throw badRequest('Étape inconnue pour ce projet.');
+    return stage;
+  };
 
   const findOwned = (req) => {
     const task = get.get(parseId(req.params.id), req.user.id);
@@ -65,9 +74,16 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
     let reminder = optionalMinutes(body, 'reminder_minutes');
     if (reminder === undefined) reminder = dueAt ? defaultReminderMinutes : null;
     const { remind_at, reminded_at } = scheduleReminder(dueAt, reminder);
+    let stage = null;
+    if (projectId !== null) {
+      stage = body.stage_id != null ? findStage(projectId, body.stage_id) : stages.todo(projectId);
+    } else if (body.stage_id != null) throw badRequest('Une tâche sans projet n\'a pas d\'étape.');
+    const done = stage?.kind === 'done' ? 1 : 0;
     const info = db.prepare(`
-      INSERT INTO tasks (user_id, project_id, title, notes, due_at, reminder_minutes, remind_at, reminded_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(req.user.id, projectId, title, notes, dueAt, reminder, remind_at, reminded_at);
+      INSERT INTO tasks (user_id, project_id, title, notes, due_at, reminder_minutes, remind_at, reminded_at,
+        stage_id, position, done, done_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(req.user.id, projectId, title, notes, dueAt, reminder, remind_at,
+      reminded_at, stage?.id ?? null, stage ? stages.nextTaskPosition(stage.id) : 0, done, done ? new Date().toISOString() : null);
     res.status(201).json(serialize(get.get(info.lastInsertRowid, req.user.id)));
   });
 
@@ -86,15 +102,39 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
     if ('done' in body) {
       if (typeof body.done !== 'boolean') throw badRequest('« done » doit être un booléen.');
       next.done = body.done ? 1 : 0;
-      next.done_at = body.done ? (task.done ? task.done_at : new Date().toISOString()) : null;
     }
+    if ('position' in body) {
+      if (typeof body.position !== 'number' || !Number.isFinite(body.position)) throw badRequest('« position » doit être un nombre.');
+      next.position = body.position;
+    }
+
+    // Kanban stage: an explicit stage wins; otherwise follow the project and the done flag.
+    let stage;
+    if ('stage_id' in body) {
+      if (next.project_id === null) throw badRequest('Une tâche sans projet n\'a pas d\'étape.');
+      stage = findStage(next.project_id, body.stage_id);
+    } else if (next.project_id !== task.project_id) {
+      stage = next.project_id === null ? null : (next.done ? stages.done : stages.todo)(next.project_id);
+    } else if ('done' in body && next.project_id !== null) {
+      const current = task.stage_id && db.prepare('SELECT kind FROM stages WHERE id = ?').get(task.stage_id);
+      if (next.done && current?.kind !== 'done') stage = stages.done(next.project_id);
+      else if (!next.done && (!current || current.kind === 'done')) stage = stages.todo(next.project_id);
+    }
+    if (stage !== undefined) {
+      next.stage_id = stage?.id ?? null;
+      if (stage) next.done = stage.kind === 'done' ? 1 : 0;
+      if (next.stage_id !== task.stage_id && !('position' in body)) {
+        next.position = stage ? stages.nextTaskPosition(stage.id) : 0;
+      }
+    }
+    if (next.done !== task.done) next.done_at = next.done ? new Date().toISOString() : null;
     if (next.due_at !== task.due_at || next.reminder_minutes !== task.reminder_minutes) {
       Object.assign(next, scheduleReminder(next.due_at, next.reminder_minutes));
     }
     db.prepare(`
       UPDATE tasks SET title = @title, notes = @notes, project_id = @project_id, due_at = @due_at,
         reminder_minutes = @reminder_minutes, remind_at = @remind_at, reminded_at = @reminded_at,
-        done = @done, done_at = @done_at, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        done = @done, done_at = @done_at, stage_id = @stage_id, position = @position, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
       WHERE id = @id`).run(next);
     res.json(serialize(get.get(task.id, req.user.id)));
   });

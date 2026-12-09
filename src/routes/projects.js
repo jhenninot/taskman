@@ -1,8 +1,11 @@
 import { Router } from 'express';
+import { stageStore } from '../stages.js';
 import { badRequest, notFound, optionalColor, parseId, requiredTitle } from '../validate.js';
 
 export function projectRoutes(db) {
   const router = Router();
+  const stages = stageStore(db);
+  const withStages = (p) => ({ ...p, stages: stages.list(p.id) });
 
   const list = db.prepare(`
     SELECT p.*,
@@ -17,15 +20,19 @@ export function projectRoutes(db) {
   };
 
   router.get('/', (req, res) => {
-    res.json(list.all(req.user.id));
+    res.json(list.all(req.user.id).map(withStages));
   });
 
   router.post('/', (req, res) => {
     const body = req.body ?? {};
     const name = requiredTitle(body.name, 'name', 200);
     const color = optionalColor(body, 'color') ?? '#2563eb';
-    const info = db.prepare('INSERT INTO projects (user_id, name, color) VALUES (?, ?, ?)').run(req.user.id, name, color);
-    res.status(201).json(get.get(info.lastInsertRowid, req.user.id));
+    const id = db.transaction(() => {
+      const info = db.prepare('INSERT INTO projects (user_id, name, color) VALUES (?, ?, ?)').run(req.user.id, name, color);
+      stages.createDefaults(info.lastInsertRowid);
+      return info.lastInsertRowid;
+    })();
+    res.status(201).json(withStages(get.get(id, req.user.id)));
   });
 
   router.patch('/:id', (req, res) => {
@@ -34,13 +41,43 @@ export function projectRoutes(db) {
     const name = 'name' in body ? requiredTitle(body.name, 'name', 200) : project.name;
     const color = optionalColor(body, 'color') ?? project.color;
     db.prepare('UPDATE projects SET name = ?, color = ? WHERE id = ?').run(name, color, project.id);
-    res.json(get.get(project.id, req.user.id));
+    res.json(withStages(get.get(project.id, req.user.id)));
   });
 
   router.delete('/:id', (req, res) => {
     const project = findOwned(req);
     db.prepare('DELETE FROM projects WHERE id = ?').run(project.id);
     res.status(204).end();
+  });
+
+  // --- Kanban stages ---
+  router.get('/:id/stages', (req, res) => {
+    res.json(stages.list(findOwned(req).id));
+  });
+
+  router.post('/:id/stages', (req, res) => {
+    const project = findOwned(req);
+    stages.add(project.id, req.body?.name);
+    res.status(201).json(stages.list(project.id));
+  });
+
+  // Must come before '/:id/stages/:stageId'.
+  router.put('/:id/stages/order', (req, res) => {
+    const project = findOwned(req);
+    stages.reorder(project.id, req.body?.ids);
+    res.json(stages.list(project.id));
+  });
+
+  router.patch('/:id/stages/:stageId', (req, res) => {
+    const project = findOwned(req);
+    stages.rename(stages.get(project.id, req.params.stageId), req.body?.name);
+    res.json(stages.list(project.id));
+  });
+
+  router.delete('/:id/stages/:stageId', (req, res) => {
+    const project = findOwned(req);
+    const moved = stages.remove(project.id, stages.get(project.id, req.params.stageId));
+    res.json({ moved, stages: stages.list(project.id) });
   });
 
   return router;

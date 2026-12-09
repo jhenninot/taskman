@@ -1,11 +1,12 @@
 <script setup>
 import {
-  Bell, CalendarDays, CircleCheck, Clock, Inbox, ListTodo, Menu, PartyPopper, Pencil, Plus, Settings, Sun,
+  Bell, CalendarDays, CircleCheck, Clock, Inbox, List, ListTodo, Menu, PartyPopper, Pencil, Plus, Settings, SquareKanban, Sun,
 } from 'lucide-vue-next';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { api, setUnauthorizedHandler } from './api.js';
 import { dayDiff, formatDue } from './dates.js';
 import { syncPush } from './push.js';
+import KanbanBoard from './components/KanbanBoard.vue';
 import LoginView from './components/LoginView.vue';
 import ProjectEditor from './components/ProjectEditor.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
@@ -24,6 +25,8 @@ const showSettings = ref(false);
 const menuOpen = ref(false);
 const toast = ref('');
 let pendingTaskId = null;
+const projectMode = ref(localStorage.getItem('taskman.projectMode') === 'list' ? 'list' : 'kanban');
+watch(projectMode, (m) => localStorage.setItem('taskman.projectMode', m));
 
 setUnauthorizedHandler(() => { user.value = null; });
 
@@ -131,6 +134,33 @@ const visible = computed(() => {
     default: return open.value;
   }
 });
+
+const currentProject = computed(() => (typeof view.value === 'number' ? projectById.value[view.value] : null));
+const showKanban = computed(() => Boolean(currentProject.value?.stages?.length) && projectMode.value === 'kanban');
+
+async function moveTask({ taskId, stageId, position }) {
+  const task = tasks.value.find((t) => t.id === taskId);
+  if (!task) return;
+  const before = { ...task };
+  const stage = currentProject.value?.stages.find((s) => s.id === stageId);
+  Object.assign(task, { stage_id: stageId, position, done: stage?.kind === 'done' });
+  await guard(async () => {
+    try {
+      Object.assign(task, await api.updateTask(taskId, { stage_id: stageId, position }));
+    } catch (e) {
+      Object.assign(task, before);
+      throw e;
+    }
+    refreshProjects();
+  });
+}
+
+async function stagesChanged(stages) {
+  const project = projectById.value[editingProject.value?.id];
+  if (project) project.stages = stages;
+  // Deleting a stage moves its tasks: reload them.
+  tasks.value = await api.tasks().catch(() => tasks.value);
+}
 
 const overdueCount = computed(() => open.value.filter(overdue).length);
 
@@ -263,7 +293,7 @@ async function deleteProject() {
     </aside>
     <div class="scrim" @click="menuOpen = false"></div>
 
-    <main class="content">
+    <main class="content" :class="{ wide: showKanban }">
       <header class="topbar">
         <button class="icon menu" aria-label="Menu" @click="menuOpen = !menuOpen"><Menu :size="22" /></button>
         <h1>{{ title }}</h1>
@@ -272,14 +302,22 @@ async function deleteProject() {
           @click="editingProject = projectById[view]"
         ><Pencil :size="18" /></button>
         <span class="spacer"></span>
-        <button class="primary with-icon" @click="newTask"><Plus :size="18" aria-hidden="true" />Tâche</button>
+        <div v-if="currentProject" class="segmented" role="group" aria-label="Affichage">
+          <button :aria-pressed="projectMode === 'list'" title="Liste" aria-label="Liste" @click="projectMode = 'list'"><List :size="18" /></button>
+          <button :aria-pressed="projectMode === 'kanban'" title="Kanban" aria-label="Kanban" @click="projectMode = 'kanban'"><SquareKanban :size="18" /></button>
+        </div>
+        <button class="primary with-icon" aria-label="Nouvelle tâche" @click="newTask"><Plus :size="18" aria-hidden="true" /><span class="hide-mobile">Tâche</span></button>
       </header>
 
       <form v-if="view !== 'done'" class="quick-add" @submit.prevent="quickAdd">
         <input v-model="quickTitle" placeholder="Ajouter une tâche… (Entrée)" maxlength="500" />
       </form>
 
-      <ul class="tasks">
+      <KanbanBoard
+        v-if="showKanban" :stages="currentProject.stages" :tasks="visible"
+        @move="moveTask" @open="editingTask = $event"
+      />
+      <ul v-else class="tasks">
         <li v-for="t in visible" :key="t.id" class="task" :class="{ done: t.done }">
           <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="toggle(t)" />
           <button class="task-body" @click="editingTask = t">
@@ -307,6 +345,7 @@ async function deleteProject() {
     <ProjectEditor
       v-if="editingProject" :project="editingProject"
       @save="saveProject" @delete="deleteProject" @close="editingProject = null"
+      @stages="stagesChanged" @error="notify"
     />
     <SettingsPanel v-if="showSettings" :user="user" @close="showSettings = false" @logout="logout" />
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>

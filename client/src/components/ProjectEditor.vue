@@ -1,9 +1,10 @@
 <script setup>
 import { reactive } from 'vue';
+import StageList from './StageList.vue';
 
 const COLORS = ['#2563eb', '#0891b2', '#059669', '#65a30d', '#d97706', '#dc2626', '#db2777', '#7c3aed', '#475569'];
 const props = defineProps({ project: { type: Object, required: true } });
-const emit = defineEmits(['save', 'delete', 'close']);
+const emit = defineEmits(['save', 'delete', 'close', 'stages', 'error']);
 const form = reactive({ name: props.project.name ?? '', color: props.project.color ?? COLORS[0] });
 </script>
 
@@ -21,6 +22,8 @@ const form = reactive({ name: props.project.name ?? '', color: props.project.col
           :aria-checked="form.color === c" role="radio" :aria-label="c" @click="form.color = c"
         ></button>
       </div>
+      <StageList v-if="project.id" :project="project" @change="emit('stages', $event)" @error="emit('error', $event)" />
+      <p v-else class="hint">Le projet démarre avec les étapes Todo, En cours et Terminé ; tu pourras ajouter, renommer ou réordonner les étapes intermédiaires après sa création.</p>
       <div class="actions">
         <button v-if="project.id" type="button" class="danger" @click="emit('delete')">Supprimer</button>
         <span class="spacer"></span>
