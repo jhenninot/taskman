@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { currentSubscription, disablePush, enablePush, pushSupport } from '../push.js';
 
 const props = defineProps({ user: { type: Object, required: true } });
-const emit = defineEmits(['close', 'logout']);
+const emit = defineEmits(['close', 'logout', 'clients']);
 
 const support = pushSupport();
 const pushOn = ref(false);
@@ -80,6 +80,11 @@ async function changePassword() {
           </div>
         </template>
         <p v-if="pushMsg" class="hint">{{ pushMsg }}</p>
+      </section>
+      <section>
+        <h3>Clients</h3>
+        <p class="hint">Les projets peuvent être rattachés à un client : nom, coordonnées et notes.</p>
+        <div class="actions"><button type="button" @click="emit('clients')">Gérer les clients</button></div>
       </section>
       <section>
         <h3>Mot de passe</h3>

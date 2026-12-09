@@ -87,6 +87,25 @@ export const MIGRATIONS = [
     position = id
   WHERE project_id IS NOT NULL;
   `,
+  // v3: clients. A project belongs to at most one client; deleting a client keeps its projects.
+  `
+  CREATE TABLE clients (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL DEFAULT '#475569',
+    contact TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    archived INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX clients_user ON clients(user_id);
+
+  ALTER TABLE projects ADD COLUMN client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL;
+  CREATE INDEX projects_client ON projects(client_id);
+  `,
 ];
 
 export const DEFAULT_STAGES = [

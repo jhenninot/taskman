@@ -30,6 +30,11 @@ export const api = {
   logout: () => call('POST', '/auth/logout'),
   changePassword: (currentPassword, newPassword) => call('POST', '/auth/password', { currentPassword, newPassword }),
 
+  clients: () => call('GET', '/clients'),
+  createClient: (c) => call('POST', '/clients', c),
+  updateClient: (id, c) => call('PATCH', `/clients/${id}`, c),
+  deleteClient: (id) => call('DELETE', `/clients/${id}`),
+
   projects: () => call('GET', '/projects'),
   createProject: (p) => call('POST', '/projects', p),
   updateProject: (id, p) => call('PATCH', `/projects/${id}`, p),

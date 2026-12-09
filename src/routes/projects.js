@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { stageStore } from '../stages.js';
+import { optionalClientId } from './clients.js';
 import { badRequest, notFound, optionalColor, parseId, requiredTitle } from '../validate.js';
 
 export function projectRoutes(db) {
@@ -27,8 +28,9 @@ export function projectRoutes(db) {
     const body = req.body ?? {};
     const name = requiredTitle(body.name, 'name', 200);
     const color = optionalColor(body, 'color') ?? '#2563eb';
+    const clientId = optionalClientId(db, body, req.user.id) ?? null;
     const id = db.transaction(() => {
-      const info = db.prepare('INSERT INTO projects (user_id, name, color) VALUES (?, ?, ?)').run(req.user.id, name, color);
+      const info = db.prepare('INSERT INTO projects (user_id, name, color, client_id) VALUES (?, ?, ?, ?)').run(req.user.id, name, color, clientId);
       stages.createDefaults(info.lastInsertRowid);
       return info.lastInsertRowid;
     })();
@@ -40,7 +42,9 @@ export function projectRoutes(db) {
     const body = req.body ?? {};
     const name = 'name' in body ? requiredTitle(body.name, 'name', 200) : project.name;
     const color = optionalColor(body, 'color') ?? project.color;
-    db.prepare('UPDATE projects SET name = ?, color = ? WHERE id = ?').run(name, color, project.id);
+    const clientId = optionalClientId(db, body, req.user.id);
+    db.prepare('UPDATE projects SET name = ?, color = ?, client_id = ? WHERE id = ?')
+      .run(name, color, clientId === undefined ? project.client_id : clientId, project.id);
     res.json(withStages(get.get(project.id, req.user.id)));
   });
 

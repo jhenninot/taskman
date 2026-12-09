@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadUser, requireUser } from './auth.js';
 import { authRoutes } from './routes/auth.js';
+import { clientRoutes } from './routes/clients.js';
 import { projectRoutes } from './routes/projects.js';
 import { pushRoutes } from './routes/push.js';
 import { taskRoutes } from './routes/tasks.js';
@@ -33,6 +34,7 @@ export function createApp(db, {
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/api/auth', authRoutes(db, { secureCookies }));
+  app.use('/api/clients', requireUser, clientRoutes(db));
   app.use('/api/projects', requireUser, projectRoutes(db));
   app.use('/api/tasks', requireUser, taskRoutes(db, { defaultReminderMinutes }));
   app.use('/api/push', requireUser, pushRoutes(db, notifier));

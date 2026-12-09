@@ -4,6 +4,7 @@ import {
 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { formatDue } from '../dates.js';
+import { filterByClient, groupByClient } from '../clients.js';
 import { stageColor, summarize } from '../dashboard.js';
 
 const props = defineProps({
@@ -12,14 +13,32 @@ const props = defineProps({
   projects: { type: Array, required: true },
   tasks: { type: Array, required: true },
   projectById: { type: Object, required: true },
+  clients: { type: Array, default: () => [] },
+  clientById: { type: Object, default: () => ({}) },
+  clientFilter: { type: [String, Number], default: 'all' },
 });
-const emit = defineEmits(['open', 'toggle', 'select', 'new-project']);
+const emit = defineEmits(['open', 'toggle', 'select', 'new-project', 'update:clientFilter']);
 
 const TODO_LIMIT = 6;
 const INBOX_LIMIT = 6;
 const RING = 2 * Math.PI * 16;
 
-const s = computed(() => summarize(props.projects, props.tasks));
+// Client filter: shown once at least one active client exists.
+const activeClients = computed(() => props.clients.filter((c) => !c.archived || c.id === props.clientFilter));
+const hasOrphans = computed(() => props.projects.some((p) => !p.client_id) || props.tasks.some((t) => !t.project_id && !t.done));
+const filtered = computed(() => filterByClient(props.projects, props.tasks, props.clientFilter));
+const s = computed(() => summarize(filtered.value.projects, filtered.value.tasks));
+
+// Project cards grouped by client (only when every client is shown and clients exist).
+const cardGroups = computed(() => {
+  if (props.clientFilter !== 'all' || !props.clients.length) return [{ client: undefined, cards: s.value.projectCards }];
+  const cardById = Object.fromEntries(s.value.projectCards.map((c) => [c.project.id, c]));
+  return groupByClient(filtered.value.projects, props.clients).map((g) => {
+    const cards = g.projects.map((p) => cardById[p.id]);
+    return { client: g.client, cards, open: cards.reduce((n, c) => n + c.open, 0), late: cards.reduce((n, c) => n + c.late, 0) };
+  });
+});
+const clientOf = (t) => props.clientById[props.projectById[t.project_id]?.client_id];
 const today = computed(() => new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()));
 
 // Cards view
@@ -53,6 +72,13 @@ const groups = computed(() => [
 <template>
   <div class="dashboard">
     <p class="hello">Bonjour {{ user.username }} · {{ today }}</p>
+    <div v-if="activeClients.length" class="cfilter" role="group" aria-label="Filtrer par client">
+      <button :aria-pressed="clientFilter === 'all'" @click="emit('update:clientFilter', 'all')">Tous les clients</button>
+      <button v-for="c in activeClients" :key="c.id" :aria-pressed="clientFilter === c.id" @click="emit('update:clientFilter', c.id)">
+        <i class="dot" :style="{ background: c.color }"></i>{{ c.name }}
+      </button>
+      <button v-if="hasOrphans" :aria-pressed="clientFilter === 'none'" @click="emit('update:clientFilter', 'none')">Sans client</button>
+    </div>
 
     <template v-if="mode === 'cards'">
       <div class="kpis">
@@ -77,7 +103,7 @@ const groups = computed(() => [
                     <Bell v-if="t.reminder_minutes !== null" :size="14" aria-label="Rappel actif" />
                   </span>
                   <span v-if="t.project_id" class="project">
-                    <i class="dot" :style="{ background: projectById[t.project_id]?.color }"></i>{{ projectById[t.project_id]?.name }}
+                    <i class="dot" :style="{ background: projectById[t.project_id]?.color }"></i><template v-if="clientOf(t)">{{ clientOf(t).name }} · </template>{{ projectById[t.project_id]?.name }}
                   </span>
                 </span>
               </button>
@@ -91,8 +117,14 @@ const groups = computed(() => [
 
         <section>
           <h2>Projets</h2>
-          <div v-if="s.projectCards.length" class="pgrid">
-            <button v-for="c in s.projectCards" :key="c.project.id" class="pcard" @click="emit('select', c.project.id)">
+          <template v-for="g in cardGroups" :key="g.client === undefined ? 'flat' : (g.client?.id ?? 'none')">
+          <h3 v-if="g.client !== undefined" class="cgroup-title">
+            <i v-if="g.client" class="dot" :style="{ background: g.client.color }"></i>{{ g.client?.name ?? 'Sans client' }}
+            <span class="hint">· {{ g.open }} tâche{{ g.open > 1 ? 's' : '' }} ouverte{{ g.open > 1 ? 's' : '' }}</span>
+            <span v-if="g.late" class="hint late">· {{ g.late }} en retard</span>
+          </h3>
+          <div v-if="g.cards.length" class="pgrid">
+            <button v-for="c in g.cards" :key="c.project.id" class="pcard" @click="emit('select', c.project.id)">
               <span class="pcard-head">
                 <span class="pname"><i class="dot" :style="{ background: c.project.color }"></i><span>{{ c.project.name }}</span></span>
                 <span v-if="c.late" class="badge danger">{{ c.late }} en retard</span>
@@ -115,8 +147,13 @@ const groups = computed(() => [
               </span>
             </button>
           </div>
-          <p v-else class="hint">Aucun projet. <button class="link" @click="emit('new-project')">Créer un projet</button></p>
+          </template>
+          <p v-if="!s.projectCards.length" class="hint">
+            {{ clientFilter === 'all' ? 'Aucun projet.' : 'Aucun projet pour ce filtre.' }}
+            <button class="link" @click="emit('new-project')">Créer un projet</button>
+          </p>
 
+          <template v-if="typeof clientFilter !== 'number'">
           <h2 class="mt">Hors projet</h2>
           <ul v-if="s.inbox.length" class="tasks">
             <li v-for="t in s.inbox.slice(0, INBOX_LIMIT)" :key="t.id" class="task">
@@ -136,6 +173,7 @@ const groups = computed(() => [
           <button v-if="s.inbox.length > INBOX_LIMIT" class="link" @click="emit('select', 'inbox')">
             Voir les {{ s.inbox.length }} tâches hors projet <ChevronRight :size="14" aria-hidden="true" />
           </button>
+          </template>
         </section>
       </div>
     </template>
@@ -177,7 +215,7 @@ const groups = computed(() => [
                   <Bell v-if="t.reminder_minutes !== null" :size="14" aria-label="Rappel actif" />
                 </span>
                 <span v-if="t.project_id" class="project">
-                  <i class="dot" :style="{ background: projectById[t.project_id]?.color }"></i>{{ projectById[t.project_id]?.name }}
+                  <i class="dot" :style="{ background: projectById[t.project_id]?.color }"></i><template v-if="clientOf(t)">{{ clientOf(t).name }} · </template>{{ projectById[t.project_id]?.name }}
                 </span>
               </span>
             </button>

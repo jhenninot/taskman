@@ -1,12 +1,14 @@
 <script setup>
 import {
-  Bell, CalendarDays, CalendarRange, CircleCheck, Clock, Inbox, LayoutDashboard, LayoutGrid, List, ListTodo, Menu, PartyPopper, Pencil, Plus,
+  Bell, Building2, CalendarDays, ChevronDown, ChevronRight, CalendarRange, CircleCheck, Clock, Inbox, LayoutDashboard, LayoutGrid, List, ListTodo, Menu, PartyPopper, Pencil, Plus,
   Settings, SquareKanban, Sun,
 } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
 import { api, setUnauthorizedHandler } from './api.js';
 import { dayDiff, formatDue } from './dates.js';
 import { syncPush } from './push.js';
+import { groupByClient } from './clients.js';
+import ClientsPanel from './components/ClientsPanel.vue';
 import Dashboard from './components/Dashboard.vue';
 import KanbanBoard from './components/KanbanBoard.vue';
 import LoginView from './components/LoginView.vue';
@@ -18,6 +20,8 @@ const DEFAULT_REMINDER = 60;
 
 const user = ref(undefined); // undefined = loading, null = logged out
 const projects = ref([]);
+const clients = ref([]);
+const showClients = ref(false);
 const tasks = ref([]);
 const view = ref('dashboard');
 const quickTitle = ref('');
@@ -31,6 +35,12 @@ const projectMode = ref(localStorage.getItem('taskman.projectMode') === 'list' ?
 watch(projectMode, (m) => localStorage.setItem('taskman.projectMode', m));
 const dashboardMode = ref(localStorage.getItem('taskman.dashboardMode') === 'agenda' ? 'agenda' : 'cards');
 watch(dashboardMode, (m) => localStorage.setItem('taskman.dashboardMode', m));
+const storedClientFilter = localStorage.getItem('taskman.clientFilter') ?? 'all';
+const clientFilter = ref(/^\d+$/.test(storedClientFilter) ? Number(storedClientFilter) : storedClientFilter);
+watch(clientFilter, (f) => localStorage.setItem('taskman.clientFilter', String(f)));
+// Menu groups folded by the user, by client id ('none' = Sans client). Archived clients start folded.
+const folded = ref(JSON.parse(localStorage.getItem('taskman.foldedClients') ?? '{}'));
+watch(folded, (f) => localStorage.setItem('taskman.foldedClients', JSON.stringify(f)), { deep: true });
 
 setUnauthorizedHandler(() => { user.value = null; });
 
@@ -48,8 +58,9 @@ async function guard(fn) {
 }
 
 async function load() {
-  const [p, t] = await Promise.all([api.projects(), api.tasks()]);
+  const [p, t, c] = await Promise.all([api.projects(), api.tasks(), api.clients()]);
   projects.value = p;
+  clients.value = c;
   tasks.value = t;
   openPendingTask();
 }
@@ -81,6 +92,7 @@ onMounted(async () => {
     if (event.key !== 'Escape') return;
     if (editingTask.value) editingTask.value = null;
     else if (editingProject.value) editingProject.value = null;
+    else if (showClients.value) showClients.value = false;
     else if (showSettings.value) showSettings.value = false;
     else menuOpen.value = false;
   });
@@ -108,7 +120,17 @@ async function logout() {
   user.value = null;
   tasks.value = [];
   projects.value = [];
+  clients.value = [];
 }
+
+const clientById = computed(() => Object.fromEntries(clients.value.map((c) => [c.id, c])));
+const projectGroups = computed(() => groupByClient(projects.value, clients.value));
+const groupKey = (g) => g.client?.id ?? 'none';
+const isFolded = (g) => folded.value[groupKey(g)] ?? Boolean(g.client?.archived);
+function toggleGroup(g) {
+  folded.value = { ...folded.value, [groupKey(g)]: !isFolded(g) };
+}
+const groupOpenCount = (g) => g.projects.reduce((n, p) => n + (p.open_count ?? 0), 0);
 
 const projectById = computed(() => Object.fromEntries(projects.value.map((p) => [p.id, p])));
 const open = computed(() => tasks.value.filter((t) => !t.done));
@@ -239,6 +261,17 @@ async function refreshProjects() {
   projects.value = await api.projects().catch(() => projects.value);
 }
 
+async function refreshClients() {
+  clients.value = await api.clients().catch(() => clients.value);
+  // A deleted client leaves its projects without client.
+  await refreshProjects();
+  if (typeof clientFilter.value === 'number' && !clientById.value[clientFilter.value]) clientFilter.value = 'all';
+}
+
+function clientCreated(client) {
+  clients.value = [...clients.value, client];
+}
+
 async function saveProject(data) {
   const current = editingProject.value;
   await guard(async () => {
@@ -246,6 +279,7 @@ async function saveProject(data) {
     else view.value = (await api.createProject(data)).id;
     editingProject.value = null;
     await refreshProjects();
+    refreshClients();
   });
 }
 
@@ -282,15 +316,40 @@ async function deleteProject() {
         </button>
         <div class="nav-title">
           <span>Projets</span>
-          <button class="icon" title="Nouveau projet" aria-label="Nouveau projet" @click="editingProject = {}"><Plus :size="18" /></button>
+          <span class="nav-actions">
+            <button class="icon" title="Gérer les clients" aria-label="Gérer les clients" @click="showClients = true; menuOpen = false"><Building2 :size="17" /></button>
+            <button class="icon" title="Nouveau projet" aria-label="Nouveau projet" @click="editingProject = {}"><Plus :size="18" /></button>
+          </span>
         </div>
-        <button
-          v-for="p in projects" :key="p.id" class="nav-item" :class="{ active: view === p.id }"
-          @click="select(p.id)"
-        >
-          <span class="nav-label"><i class="dot" :style="{ background: p.color }"></i>{{ p.name }}</span>
-          <span v-if="p.open_count" class="badge">{{ p.open_count }}</span>
-        </button>
+        <template v-if="clients.length">
+          <template v-for="g in projectGroups" :key="groupKey(g)">
+            <button class="nav-group" :aria-expanded="!isFolded(g)" @click="toggleGroup(g)">
+              <component :is="isFolded(g) ? ChevronRight : ChevronDown" :size="14" aria-hidden="true" />
+              <i v-if="g.client" class="dot" :style="{ background: g.client.color }"></i>
+              <span>{{ g.client?.name ?? 'Sans client' }}</span>
+              <span v-if="isFolded(g) && groupOpenCount(g)" class="spacer"></span>
+              <span v-if="isFolded(g) && groupOpenCount(g)" class="badge">{{ groupOpenCount(g) }}</span>
+            </button>
+            <template v-if="!isFolded(g)">
+              <button
+                v-for="p in g.projects" :key="p.id" class="nav-item indent" :class="{ active: view === p.id }"
+                @click="select(p.id)"
+              >
+                <span class="nav-label"><i class="dot" :style="{ background: p.color }"></i>{{ p.name }}</span>
+                <span v-if="p.open_count" class="badge">{{ p.open_count }}</span>
+              </button>
+            </template>
+          </template>
+        </template>
+        <template v-else>
+          <button
+            v-for="p in projects" :key="p.id" class="nav-item" :class="{ active: view === p.id }"
+            @click="select(p.id)"
+          >
+            <span class="nav-label"><i class="dot" :style="{ background: p.color }"></i>{{ p.name }}</span>
+            <span v-if="p.open_count" class="badge">{{ p.open_count }}</span>
+          </button>
+        </template>
       </nav>
       <button class="nav-item settings" @click="showSettings = true; menuOpen = false">
         <span class="nav-label"><Settings :size="18" aria-hidden="true" />Réglages</span>
@@ -301,7 +360,7 @@ async function deleteProject() {
     <main class="content" :class="{ wide: showKanban, dash: view === 'dashboard' }">
       <header class="topbar">
         <button class="icon menu" aria-label="Menu" @click="menuOpen = !menuOpen"><Menu :size="22" /></button>
-        <h1>{{ title }}</h1>
+        <h1>{{ title }}<span v-if="currentProject?.client_id && clientById[currentProject.client_id]" class="h1-client"> · {{ clientById[currentProject.client_id].name }}</span></h1>
         <button
           v-if="typeof view === 'number'" class="icon" title="Modifier le projet" aria-label="Modifier le projet"
           @click="editingProject = projectById[view]"
@@ -327,8 +386,8 @@ async function deleteProject() {
       </form>
 
       <Dashboard
-        v-if="view === 'dashboard'" :mode="dashboardMode" :user="user" :projects="projects" :tasks="tasks"
-        :project-by-id="projectById" @open="editingTask = $event" @toggle="toggle" @select="select" @new-project="editingProject = {}"
+        v-if="view === 'dashboard'" v-model:client-filter="clientFilter" :mode="dashboardMode" :user="user" :projects="projects" :tasks="tasks"
+        :clients="clients" :client-by-id="clientById" :project-by-id="projectById" @open="editingTask = $event" @toggle="toggle" @select="select" @new-project="editingProject = {}"
       />
       <KanbanBoard
         v-else-if="showKanban" :stages="currentProject.stages" :tasks="visible"
@@ -360,11 +419,12 @@ async function deleteProject() {
       :default-reminder="DEFAULT_REMINDER" @save="saveTask" @delete="deleteTask" @close="editingTask = null"
     />
     <ProjectEditor
-      v-if="editingProject" :project="editingProject"
-      @save="saveProject" @delete="deleteProject" @close="editingProject = null"
+      v-if="editingProject" :project="editingProject" :clients="clients"
+      @client-created="clientCreated" @save="saveProject" @delete="deleteProject" @close="editingProject = null"
       @stages="stagesChanged" @error="notify"
     />
-    <SettingsPanel v-if="showSettings" :user="user" @close="showSettings = false" @logout="logout" />
+    <SettingsPanel v-if="showSettings" :user="user" @close="showSettings = false" @logout="logout" @clients="showSettings = false; showClients = true" />
+    <ClientsPanel v-if="showClients" :clients="clients" @close="showClients = false" @change="refreshClients" @error="notify" />
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
   </div>
 </template>
