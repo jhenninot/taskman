@@ -57,6 +57,39 @@ Le jeton est lié au compte qui l'a généré : Claude voit et modifie uniquemen
 
 Les dates s'échangent en heure locale (`AAAA-MM-JJTHH:MM`, une date seule = 9 h), les notes en Markdown (converties en HTML assaini). Les outils de suppression sont annotés comme destructifs, donc Claude demande confirmation. Les outils appellent l'API REST de l'appli en interne : mêmes règles de validation, d'étapes et de rappels que l'interface.
 
+## Application Android
+
+Le dossier `mobile/` contient une application Android (Capacitor) qui charge votre serveur Taskman
+et ajoute :
+
+- des **rappels exacts programmés sur le téléphone** (alarmes Android), qui sonnent même en veille
+  ou hors connexion ; l'appli se resynchronise toutes les 15 minutes et après chaque modification ;
+- un **widget « Aujourd'hui »** (tâches du jour et en retard, bouton +) ;
+- **Partager → Taskman** depuis n'importe quelle appli : le lien partagé (ticket Jira…) devient une nouvelle tâche ;
+- la **mise à jour intégrée** : l'appli vérifie les GitHub Releases toutes les 6 h, notifie une nouvelle
+  version et l'installe depuis Réglages › Application Android.
+
+### Installation
+
+1. Sur le téléphone, ouvrez Taskman dans le navigateur : une bannière (et Réglages) propose
+   « Installer » l'APK. Elle est aussi sur la page Releases du dépôt (tags `app-vX.Y.Z`).
+2. Autorisez l'installation depuis le navigateur quand Android le demande.
+3. Au premier lancement, indiquez l'adresse du serveur (ex. `https://taskman.mondomaine.fr`), connectez-vous,
+   puis autorisez les notifications. Pour la mise à jour intégrée, Android demandera une fois
+   d'autoriser Taskman à installer des applications.
+
+Les rappels Web Push restent actifs pour le navigateur : désactivez-les sur le téléphone s'ils font doublon.
+
+### Publier une nouvelle version
+
+GitHub › Actions › **Android** › *Run workflow*, version `X.Y.Z` (ou pousser un tag `app-vX.Y.Z`).
+Le workflow construit l'APK signée et crée la release ; les téléphones sont notifiés dans les 6 heures.
+Une APK n'est nécessaire que si le code Android change : l'interface vient toujours du serveur.
+
+La clé de signature `mobile/android/taskman-release.jks` est volontairement dans le dépôt (aucun secret à gérer).
+Pour passer à une clé privée, définir `TASKMAN_KEYSTORE`, `TASKMAN_KEYSTORE_PASSWORD` et `TASKMAN_KEY_ALIAS`
+dans le workflow (une réinstallation de l'appli sera alors nécessaire une fois).
+
 ## Variables d'environnement
 
 | Variable | Défaut | Rôle |
