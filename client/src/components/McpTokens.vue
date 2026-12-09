@@ -7,6 +7,7 @@ const tokens = ref([]);
 const name = ref('Claude');
 const created = ref(null); // { name, url } shown once, right after generation
 const copied = ref(false);
+const copiedCmd = ref(false);
 const msg = ref('');
 const error = ref(false);
 
@@ -23,7 +24,13 @@ async function generate() {
   copied.value = false;
   try {
     const t = await api.createToken(name.value);
-    created.value = { name: t.name, url: `${window.location.origin}/mcp/${t.token}` };
+    const base = `${window.location.origin}/mcp`;
+    created.value = {
+      name: t.name,
+      url: `${base}/${t.token}`,
+      cmd: `claude mcp add --transport http taskman ${base} --header "Authorization: Bearer ${t.token}"`,
+    };
+    copiedCmd.value = false;
     await load();
   } catch (e) {
     error.value = true;
@@ -34,6 +41,11 @@ async function generate() {
 async function copy() {
   await navigator.clipboard.writeText(created.value.url);
   copied.value = true;
+}
+
+async function copyCmd() {
+  await navigator.clipboard.writeText(created.value.cmd);
+  copiedCmd.value = true;
 }
 
 async function revoke(t) {
@@ -48,8 +60,8 @@ async function revoke(t) {
   <section>
     <h3>Connecteur Claude (MCP)</h3>
     <p class="hint">
-      Générez un jeton, puis ajoutez l’URL obtenue dans Claude : Paramètres › Connecteurs › Ajouter un connecteur
-      personnalisé. Claude agit avec votre compte. L’URL contient le jeton : gardez-la secrète.
+      Permet à Claude de consulter et gérer vos tâches, projets et clients. Générez un jeton : l’URL du connecteur
+      et la marche à suivre s’affichent. Claude agit avec votre compte ; l’URL contient le jeton, gardez-la secrète.
     </p>
     <form class="token-form" @submit.prevent="generate">
       <input v-model="name" maxlength="100" placeholder="Nom du jeton (ex. Claude)" required />
@@ -62,6 +74,25 @@ async function revoke(t) {
         <button type="button" :title="copied ? 'Copié' : 'Copier'" @click="copy">
           <Check v-if="copied" :size="16" /><Copy v-else :size="16" />
         </button>
+      </div>
+      <div class="howto">
+        <h4>Ajouter le connecteur dans Claude (web, Desktop, mobile)</h4>
+        <ol>
+          <li>Copiez l’URL ci-dessus.</li>
+          <li>Sur <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">claude.ai › Paramètres › Connecteurs</a>,
+            cliquez sur <strong>Ajouter un connecteur personnalisé</strong>.</li>
+          <li>Nom : <strong>Taskman</strong>. URL du serveur MCP distant : collez l’URL. Laissez les paramètres avancés (OAuth) vides, puis <strong>Ajouter</strong>.</li>
+          <li>Dans une conversation, activez Taskman via le bouton <strong>+</strong> › Connecteurs. Le connecteur est aussi disponible dans Claude Desktop et sur mobile.</li>
+          <li>Essayez : « Qu’est-ce que j’ai à faire aujourd’hui ? » ou « Ajoute une tâche “Relancer Paul” pour vendredi 10 h dans le projet Site vitrine ».</li>
+        </ol>
+        <h4>Claude Code</h4>
+        <div class="token-url">
+          <code>{{ created.cmd }}</code>
+          <button type="button" :title="copiedCmd ? 'Copié' : 'Copier'" @click="copyCmd">
+            <Check v-if="copiedCmd" :size="16" /><Copy v-else :size="16" />
+          </button>
+        </div>
+        <p class="hint">Pour couper l’accès, révoquez le jeton ci-dessous, puis retirez le connecteur dans Claude.</p>
       </div>
     </div>
     <p v-if="msg" :class="error ? 'error' : 'hint'">{{ msg }}</p>
@@ -82,6 +113,9 @@ async function revoke(t) {
 .token-created { margin-top: .6rem; }
 .token-url { display: flex; gap: .4rem; align-items: center; }
 .token-url code { flex: 1; min-width: 0; overflow-wrap: anywhere; background: var(--bg); border-radius: 6px; padding: .4rem .5rem; font-size: .8rem; }
+.howto { margin-top: .8rem; padding: .6rem .8rem; border: 1px solid var(--border); border-radius: 8px; font-size: .9rem; }
+.howto h4 { margin: .3rem 0 .4rem; font-size: .92rem; }
+.howto ol { margin: 0 0 .6rem; padding-left: 1.2rem; display: grid; gap: .3rem; }
 .token-list { list-style: none; padding: 0; margin: .6rem 0 0; display: grid; gap: .4rem; }
 .token-list li { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: .5rem; }
 .token-list li > .hint { grid-column: 1; }
