@@ -7,6 +7,8 @@ import { readEmail } from '../email.js';
 import { useEscape } from '../escape.js';
 import { fileLook, formatSize } from '../attachments.js';
 import RichTextEditor from './RichTextEditor.vue';
+import CriteriaPill from './CriteriaPill.vue';
+import { IMPORTANCES, PRIORITIES } from '../priorityUi.js';
 
 /**
  * Email dropped from Outlook: create a task from it (subject → title, body → notes, attachments
@@ -26,7 +28,7 @@ const mode = ref(props.task ? 'attach' : props.mode);
 const mail = ref(null);
 const error = ref('');
 const busy = ref(false);
-const form = reactive({ title: '', notes: '', project_id: props.projectId, stage_id: null, due: '' });
+const form = reactive({ title: '', notes: '', project_id: props.projectId, stage_id: null, due: '', priority: 'medium', importance: 'none' });
 const picked = reactive({}); // attachment index → checked
 const keepOriginal = ref(false);
 const target = ref(props.task);
@@ -100,6 +102,8 @@ async function submit() {
         project_id: form.project_id,
         stage_id: form.project_id ? form.stage_id : null,
         due_at: form.due ? fromLocalInput(form.due) : null,
+        priority: form.priority,
+        importance: form.importance,
       });
     } else if (!task) {
       error.value = 'Choisissez une tâche.';
@@ -120,12 +124,18 @@ async function submit() {
 
 <template>
   <div class="backdrop email-backdrop" data-file-zone @click.self="close">
-    <form class="dialog email-dialog" @submit.prevent="submit">
+    <form class="dialog email-dialog" :class="{ urgent: mode === 'create' && form.priority === 'urgent' }" @submit.prevent="submit">
       <div class="segmented email-modes" role="group" aria-label="Que faire de l'email ?">
         <button type="button" :aria-pressed="mode === 'create'" @click="switchMode('create')">Créer une tâche</button>
         <button type="button" :aria-pressed="mode === 'attach'" @click="switchMode('attach')">Joindre à une tâche</button>
       </div>
-      <h2>{{ mode === 'create' ? 'Nouvelle tâche depuis un email' : 'Joindre l’email à une tâche' }}</h2>
+      <div class="dialog-head email-head">
+        <h2>{{ mode === 'create' ? 'Nouvelle tâche depuis un email' : 'Joindre l’email à une tâche' }}</h2>
+        <span v-if="mode === 'create' && mail" class="crit-pills">
+          <CriteriaPill v-model="form.priority" :options="PRIORITIES" title="Priorité" />
+          <CriteriaPill v-model="form.importance" :options="IMPORTANCES" title="Importance" empty-key="none" />
+        </span>
+      </div>
 
       <p v-if="!mail && !error" class="hint">Lecture de l’email…</p>
       <template v-if="mail">
