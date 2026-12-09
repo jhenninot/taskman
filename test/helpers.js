@@ -4,7 +4,7 @@ import { createUser } from '../src/auth.js';
 import { openDb } from '../src/db.js';
 import { createNotifier } from '../src/push.js';
 
-export function setup() {
+export function setup(options = {}) {
   const db = openDb(':memory:');
   const sent = [];
   const notifier = createNotifier(db, {
@@ -18,7 +18,7 @@ export function setup() {
       sent.push({ endpoint: sub.endpoint, message: JSON.parse(payload) });
     },
   });
-  const app = createApp(db, { notifier, secureCookies: false, defaultReminderMinutes: 60 });
+  const app = createApp(db, { notifier, secureCookies: false, defaultReminderMinutes: 60, ...options });
   return { db, app, notifier, sent };
 }
 

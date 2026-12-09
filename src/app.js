@@ -3,6 +3,7 @@ import helmet from 'helmet';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadUser, requireUser } from './auth.js';
+import { appRoutes } from './routes/app.js';
 import { authRoutes } from './routes/auth.js';
 import { clientRoutes } from './routes/clients.js';
 import { mcpRoutes } from './mcp/http.js';
@@ -17,6 +18,7 @@ export function createApp(db, {
   secureCookies = 'auto',
   trustProxy = 1,
   defaultReminderMinutes = 60,
+  fetchImpl,
 } = {}) {
   const app = express();
   app.set('trust proxy', trustProxy);
@@ -36,6 +38,7 @@ export function createApp(db, {
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/api/auth', authRoutes(db, { secureCookies }));
+  app.use('/api/app', requireUser, appRoutes({ fetchImpl }));
   app.use('/api/clients', requireUser, clientRoutes(db));
   app.use('/api/projects', requireUser, projectRoutes(db));
   app.use('/api/tasks', requireUser, taskRoutes(db, { defaultReminderMinutes }));

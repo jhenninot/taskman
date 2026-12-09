@@ -342,3 +342,10 @@ button.link { border: none; background: none; padding: 0; color: var(--accent); 
 .update-banner strong { color: var(--accent); }
 .update-box { border: 1px solid var(--border); border-radius: var(--radius); padding: .75rem; margin: .5rem 0; }
 .release-notes { white-space: pre-line; max-height: 8rem; overflow: auto; }
+a.button {
+  display: inline-block; text-decoration: none; padding: .5rem .9rem; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+}
+a.button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.update-banner a { text-decoration: none; }
+div.update-banner { cursor: default; }

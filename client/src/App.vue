@@ -1,7 +1,7 @@
 <script setup>
 import {
   Bell, Building2, CalendarDays, ChevronDown, ChevronRight, CalendarRange, CircleCheck, Clock, Inbox, LayoutDashboard, LayoutGrid, List, ListTodo, Menu, PartyPopper, Pencil, Plus,
-  Settings, SquareKanban, Sun, Download,
+  Settings, SquareKanban, Sun, Download, X,
 } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
 import { api, setUnauthorizedHandler } from './api.js';
@@ -17,7 +17,7 @@ import SettingsPanel from './components/SettingsPanel.vue';
 import TaskEditor from './components/TaskEditor.vue';
 import TaskLink from './components/TaskLink.vue';
 import { notesPreview } from './links.js';
-import { isNative, nativeCall, nativeSync, sharedTaskDraft } from './native.js';
+import { ANDROID_APK_URL, isAndroidBrowser, isNative, nativeCall, nativeSync, sharedTaskDraft } from './native.js';
 
 const DEFAULT_REMINDER = 60;
 
@@ -109,7 +109,19 @@ function goBack() {
   return true;
 }
 
+// Android browser: suggest the Android app once a release exists, until dismissed.
+const androidOffer = ref(null);
+async function checkAndroidOffer() {
+  if (!isAndroidBrowser() || localStorage.getItem('taskman.androidOfferDismissed')) return;
+  androidOffer.value = await api.androidRelease().catch(() => null);
+}
+function dismissAndroidOffer() {
+  localStorage.setItem('taskman.androidOfferDismissed', '1');
+  androidOffer.value = null;
+}
+
 async function checkAppUpdate() {
+  checkAndroidOffer();
   if (!isNative()) return;
   try {
     const status = await nativeCall('checkUpdate');
@@ -435,6 +447,13 @@ async function deleteProject() {
         <span>Taskman {{ appUpdate.version }} est disponible</span>
         <strong>Mettre à jour</strong>
       </button>
+
+      <div v-if="androidOffer" class="update-banner">
+        <Download :size="18" aria-hidden="true" />
+        <span>L’application Android est disponible (rappels fiables, widget).</span>
+        <a :href="ANDROID_APK_URL"><strong>Installer</strong></a>
+        <button class="icon" aria-label="Masquer" title="Masquer" @click="dismissAndroidOffer"><X :size="16" /></button>
+      </div>
 
       <form v-if="view !== 'done' && view !== 'dashboard'" class="quick-add" @submit.prevent="quickAdd">
         <input v-model="quickTitle" placeholder="Ajouter une tâche… (Entrée)" maxlength="500" />

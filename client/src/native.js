@@ -38,3 +38,8 @@ export function sharedTaskDraft(text, subject) {
   const title = String(subject ?? '').trim() || rest || '';
   return { title: title.slice(0, 500), link };
 }
+
+/** Android phone or tablet browsing the web app (not the Android app itself). */
+export const isAndroidBrowser = () => /Android/i.test(navigator.userAgent) && !isNative();
+
+export const ANDROID_APK_URL = '/api/app/android.apk';

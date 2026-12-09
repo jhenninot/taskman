@@ -64,4 +64,6 @@ export const api = {
   pushSubscribe: (sub) => call('POST', '/push/subscribe', sub),
   pushUnsubscribe: (endpoint) => call('POST', '/push/unsubscribe', { endpoint }),
   pushTest: () => call('POST', '/push/test'),
+
+  androidRelease: () => call('GET', '/app/android'),
 };

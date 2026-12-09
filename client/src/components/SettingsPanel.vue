@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue';
 import { api } from '../api.js';
 import AndroidAppPanel from './AndroidAppPanel.vue';
 import McpTokens from './McpTokens.vue';
-import { isNative } from '../native.js';
+import { ANDROID_APK_URL, isAndroidBrowser, isNative } from '../native.js';
 import { currentSubscription, disablePush, enablePush, pushSupport } from '../push.js';
 
 const props = defineProps({
@@ -12,6 +12,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['close', 'logout', 'clients', 'updated']);
 const native = isNative();
+const androidRelease = ref(null);
 
 const support = pushSupport();
 const pushOn = ref(false);
@@ -24,6 +25,7 @@ const pwdMsg = ref('');
 const pwdError = ref(false);
 
 onMounted(async () => {
+  if (isAndroidBrowser()) androidRelease.value = await api.androidRelease().catch(() => null);
   pushOn.value = Boolean(await currentSubscription().catch(() => null));
 });
 
@@ -88,6 +90,16 @@ async function changePassword() {
           </div>
         </template>
         <p v-if="pushMsg" class="hint">{{ pushMsg }}</p>
+      </section>
+      <section v-if="androidRelease">
+        <h3>Application Android</h3>
+        <p class="hint">
+          Rappels à l’heure exacte même téléphone en veille, widget « Aujourd’hui » et partage d’un lien vers une tâche.
+          Android demandera d’autoriser l’installation depuis votre navigateur.
+        </p>
+        <div class="actions">
+          <a class="button primary" :href="ANDROID_APK_URL">Télécharger l’APK (version {{ androidRelease.version }})</a>
+        </div>
       </section>
       <section>
         <h3>Clients</h3>
