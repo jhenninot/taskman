@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { api } from '../api.js';
-import { ExternalLink, FolderInput, Link, Maximize2, Minimize2, RotateCcw } from 'lucide-vue-next';
+import { ExternalLink, FolderInput, Link, Maximize2, Minimize2, RotateCcw, X } from 'lucide-vue-next';
 import { REMINDER_CHOICES, fromLocalInput, toLocalInput } from '../dates.js';
 import { linkLabel } from '../links.js';
 import MoveSheet from './MoveSheet.vue';
@@ -164,6 +164,9 @@ function save() {
         </button>
         <button v-if="canResize" type="button" class="icon" :title="full ? 'Réduire' : 'Plein écran'" :aria-label="full ? 'Réduire' : 'Plein écran'" @click="toggleFull">
           <Minimize2 v-if="full" :size="17" /><Maximize2 v-else :size="17" />
+        </button>
+        <button type="button" class="icon" title="Fermer sans enregistrer" aria-label="Fermer sans enregistrer" @click="emit('close')">
+          <X :size="19" />
         </button>
       </div>
       <label>
