@@ -1,3 +1,5 @@
+import { nativeSync } from './native.js';
+
 export class ApiError extends Error {
   constructor(status, message) {
     super(message);
@@ -15,12 +17,17 @@ async function call(method, url, body) {
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  if (res.status === 204) return null;
+  if (res.status === 204) {
+    if (method !== 'GET') nativeSync();
+    return null;
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && !url.startsWith('/auth/login')) onUnauthorized();
     throw new ApiError(res.status, data.error || `Erreur ${res.status}`);
   }
+  // Android app: any change may move a reminder or today's list, so resync alarms and widget.
+  if (method !== 'GET') nativeSync();
   return data;
 }
 

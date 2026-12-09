@@ -1,7 +1,7 @@
 <script setup>
 import {
   Bell, Building2, CalendarDays, ChevronDown, ChevronRight, CalendarRange, CircleCheck, Clock, Inbox, LayoutDashboard, LayoutGrid, List, ListTodo, Menu, PartyPopper, Pencil, Plus,
-  Settings, SquareKanban, Sun,
+  Settings, SquareKanban, Sun, Download,
 } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
 import { api, setUnauthorizedHandler } from './api.js';
@@ -17,6 +17,7 @@ import SettingsPanel from './components/SettingsPanel.vue';
 import TaskEditor from './components/TaskEditor.vue';
 import TaskLink from './components/TaskLink.vue';
 import { notesPreview } from './links.js';
+import { isNative, nativeCall, nativeSync, sharedTaskDraft } from './native.js';
 
 const DEFAULT_REMINDER = 60;
 
@@ -33,6 +34,9 @@ const showSettings = ref(false);
 const menuOpen = ref(false);
 const toast = ref('');
 let pendingTaskId = null;
+let pendingDraft = null; // new task to open after loading: from the widget "+" or Android "Partager"
+const appUpdate = ref(null); // Android app: newer release found on GitHub
+const settingsSection = ref('');
 const projectMode = ref(localStorage.getItem('taskman.projectMode') === 'list' ? 'list' : 'kanban');
 watch(projectMode, (m) => localStorage.setItem('taskman.projectMode', m));
 const dashboardMode = ref(localStorage.getItem('taskman.dashboardMode') === 'agenda' ? 'agenda' : 'cards');
@@ -68,21 +72,55 @@ async function load() {
 }
 
 function openPendingTask() {
+  if (pendingDraft) {
+    editingTask.value = { project_id: null, due_at: null, ...pendingDraft };
+    pendingDraft = null;
+    return;
+  }
   if (!pendingTaskId) return;
   const task = tasks.value.find((t) => t.id === pendingTaskId);
   pendingTaskId = null;
   if (task) editingTask.value = task;
 }
 
+/** Handles links opened from a notification, the widget or Android "Partager": ?task=, ?new=1, ?share=, ?update=1. */
 function takeTaskFromUrl(url) {
-  const id = Number(new URL(url, location.origin).searchParams.get('task'));
-  if (id) {
-    pendingTaskId = id;
-    history.replaceState(null, '', '/');
+  const params = new URL(url, location.origin).searchParams;
+  const id = Number(params.get('task'));
+  if (id) pendingTaskId = id;
+  if (params.get('new')) pendingDraft = {};
+  if (params.has('share')) pendingDraft = sharedTaskDraft(params.get('share'), params.get('subject'));
+  if (params.get('update')) {
+    showSettings.value = true;
+    settingsSection.value = 'app';
+  }
+  if ([...params.keys()].some((k) => ['task', 'new', 'share', 'subject', 'update'].includes(k))) history.replaceState(null, '', '/');
+}
+
+/** Android back button: closes the open panel; returns false when there is nothing to close. */
+function goBack() {
+  if (editingTask.value) editingTask.value = null;
+  else if (editingProject.value) editingProject.value = null;
+  else if (showClients.value) showClients.value = false;
+  else if (showSettings.value) showSettings.value = false;
+  else if (menuOpen.value) menuOpen.value = false;
+  else if (view.value !== 'dashboard') view.value = 'dashboard';
+  else return false;
+  return true;
+}
+
+async function checkAppUpdate() {
+  if (!isNative()) return;
+  try {
+    const status = await nativeCall('checkUpdate');
+    appUpdate.value = status.available ? status.latest : null;
+  } catch {
+    // Offline or GitHub unreachable: try again next time.
   }
 }
 
 onMounted(async () => {
+  window.taskmanBack = goBack;
   takeTaskFromUrl(location.href);
   navigator.serviceWorker?.addEventListener('message', (event) => {
     if (event.data?.type === 'open-url') {
@@ -105,6 +143,8 @@ onMounted(async () => {
     user.value = (await api.me()).user;
     await load();
     syncPush();
+    nativeSync();
+    checkAppUpdate();
   } catch {
     user.value = null;
   }
@@ -114,6 +154,13 @@ async function onLoggedIn(u) {
   user.value = u;
   await guard(load);
   syncPush();
+  nativeSync();
+  checkAppUpdate();
+}
+
+function openAppUpdate() {
+  settingsSection.value = 'app';
+  showSettings.value = true;
 }
 
 async function logout() {
@@ -383,6 +430,12 @@ async function deleteProject() {
         <button class="primary with-icon" aria-label="Nouvelle tâche" @click="newTask"><Plus :size="18" aria-hidden="true" /><span class="hide-mobile">Tâche</span></button>
       </header>
 
+      <button v-if="appUpdate" class="update-banner" @click="openAppUpdate">
+        <Download :size="18" aria-hidden="true" />
+        <span>Taskman {{ appUpdate.version }} est disponible</span>
+        <strong>Mettre à jour</strong>
+      </button>
+
       <form v-if="view !== 'done' && view !== 'dashboard'" class="quick-add" @submit.prevent="quickAdd">
         <input v-model="quickTitle" placeholder="Ajouter une tâche… (Entrée)" maxlength="500" />
       </form>
@@ -426,7 +479,9 @@ async function deleteProject() {
       @client-created="clientCreated" @save="saveProject" @delete="deleteProject" @close="editingProject = null"
       @stages="stagesChanged" @error="notify"
     />
-    <SettingsPanel v-if="showSettings" :user="user" @close="showSettings = false" @logout="logout" @clients="showSettings = false; showClients = true" />
+    <SettingsPanel
+      v-if="showSettings" :user="user" :section="settingsSection" @updated="appUpdate = $event"
+      @close="showSettings = false; settingsSection = ''" @logout="logout" @clients="showSettings = false; showClients = true" />
     <ClientsPanel v-if="showClients" :clients="clients" @close="showClients = false" @change="refreshClients" @error="notify" />
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
   </div>

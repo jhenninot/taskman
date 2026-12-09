@@ -1,11 +1,17 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { api } from '../api.js';
+import AndroidAppPanel from './AndroidAppPanel.vue';
 import McpTokens from './McpTokens.vue';
+import { isNative } from '../native.js';
 import { currentSubscription, disablePush, enablePush, pushSupport } from '../push.js';
 
-const props = defineProps({ user: { type: Object, required: true } });
-const emit = defineEmits(['close', 'logout', 'clients']);
+const props = defineProps({
+  user: { type: Object, required: true },
+  section: { type: String, default: '' },
+});
+const emit = defineEmits(['close', 'logout', 'clients', 'updated']);
+const native = isNative();
 
 const support = pushSupport();
 const pushOn = ref(false);
@@ -68,7 +74,8 @@ async function changePassword() {
   <div class="backdrop" @click.self="emit('close')">
     <div class="dialog">
       <h2>Réglages</h2>
-      <section>
+      <AndroidAppPanel v-if="native" :focus="props.section === 'app'" @updated="emit('updated', $event)" />
+      <section v-else>
         <h3>Notifications</h3>
         <p v-if="!support.ok" class="hint">{{ support.reason }}</p>
         <template v-else>

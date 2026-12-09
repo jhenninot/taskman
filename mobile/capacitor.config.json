@@ -1,0 +1,9 @@
+{
+  "appId": "fr.taskman.app",
+  "appName": "Taskman",
+  "webDir": "www",
+  "backgroundColor": "#f6f7fb",
+  "android": {
+    "appendUserAgent": "TaskmanAndroid"
+  }
+}

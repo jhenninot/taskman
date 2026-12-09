@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Taskman</title>
+  <style>
+:root { --accent: #2563eb; --bg: #f6f7fb; --surface: #fff; --text: #1f2937; --muted: #6b7280; --border: #e5e7eb; --danger: #dc2626;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--text); background: var(--bg); }
+@media (prefers-color-scheme: dark) {
+  :root { --accent: #60a5fa; --bg: #0f1117; --surface: #181b24; --text: #e5e7eb; --muted: #9ca3af; --border: #2a2f3a; --danger: #f87171; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; }
+.card { width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; }
+.logo { display: block; margin: 0 auto 1rem; }
+h1 { font-size: 1.3rem; text-align: center; margin: 0 0 .5rem; }
+p { color: var(--muted); line-height: 1.45; margin: 0 0 1rem; }
+label { display: block; font-weight: 600; margin-bottom: .4rem; }
+input { width: 100%; font: inherit; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); }
+button { width: 100%; font: inherit; font-weight: 600; padding: .75rem; margin-top: .75rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .6; }
+.error { color: var(--danger); margin-top: .75rem; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <svg class="logo" width="64" height="64" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#2563eb"/><path d="M148 268 L222 342 L366 176" fill="none" stroke="#fff" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <h1>Serveur injoignable</h1>
+    <p>Taskman n’arrive pas à joindre votre serveur. Vérifiez la connexion du téléphone, puis réessayez.
+      Les rappels déjà programmés sonneront quand même.</p>
+    <p id="server"></p>
+    <button class="primary" id="retry">Réessayer</button>
+    <button id="change">Changer de serveur</button>
+  </div>
+  <script>
+    const native = (method, options) => window.Capacitor.nativePromise('TaskmanNative', method, options || {});
+    native('getInfo').then((info) => {
+      if (info.serverUrl) document.getElementById('server').textContent = info.serverUrl;
+    }).catch(() => {});
+    document.getElementById('retry').addEventListener('click', async () => {
+      const info = await native('getInfo').catch(() => ({}));
+      location.href = (info.serverUrl || '') + '/';
+    });
+    document.getElementById('change').addEventListener('click', () => native('resetServer').catch(() => {}));
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Taskman</string>
+    <string name="title_activity_main">Taskman</string>
+    <string name="package_name">fr.taskman.app</string>
+    <string name="custom_url_scheme">fr.taskman.app</string>
+    <string name="widget_title">Aujourd’hui</string>
+    <string name="widget_add">Nouvelle tâche</string>
+    <string name="widget_empty">Rien de prévu aujourd’hui 🎉</string>
+    <string name="widget_description">Les tâches du jour et en retard</string>
+    <string name="channel_reminders">Rappels d’échéance</string>
+    <string name="channel_updates">Mises à jour de l’application</string>
+</resources>

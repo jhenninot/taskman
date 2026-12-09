@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Taskman</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <form class="card" id="setup">
+    <svg class="logo" width="64" height="64" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#2563eb"/><path d="M148 268 L222 342 L366 176" fill="none" stroke="#fff" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <h1>Bienvenue dans Taskman</h1>
+    <p>Indiquez l’adresse de votre serveur Taskman, celle que vous ouvrez dans le navigateur.</p>
+    <label for="url">Adresse du serveur</label>
+    <input id="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false"
+      placeholder="https://taskman.mondomaine.fr" required />
+    <button class="primary" id="go">Se connecter</button>
+    <p class="error" id="error" hidden></p>
+  </form>
+  <script>
+    const form = document.getElementById('setup');
+    const input = document.getElementById('url');
+    const go = document.getElementById('go');
+    const error = document.getElementById('error');
+    input.type = 'text'; // accept "taskman.mondomaine.fr" without https://
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      error.hidden = true;
+      go.disabled = true;
+      go.textContent = 'Vérification…';
+      try {
+        await window.Capacitor.nativePromise('TaskmanNative', 'setServerUrl', { url: input.value });
+        go.textContent = 'Connexion…';
+      } catch (e) {
+        error.textContent = e.message || String(e);
+        error.hidden = false;
+        go.disabled = false;
+        go.textContent = 'Se connecter';
+      }
+    });
+  </script>
+</body>
+</html>

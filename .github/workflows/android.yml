@@ -1,0 +1,87 @@
+name: Android
+
+# Builds the Android app (Capacitor) and publishes it as a GitHub Release.
+# - push of a tag "app-vX.Y.Z", or "Run workflow" with a version: signed APK published as a release;
+# - push touching mobile/: test build, APK kept as a workflow artifact.
+on:
+  push:
+    tags: ['app-v*']
+    branches: ['main', 'claude/**']
+    paths: ['mobile/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version à publier (ex. 1.2.0)'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            v="${{ inputs.version }}"; release=true
+          elif [[ "$GITHUB_REF" == refs/tags/app-v* ]]; then
+            v="${GITHUB_REF#refs/tags/app-v}"; release=true
+          else
+            v="0.0.${{ github.run_number }}"; release=false
+          fi
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Version invalide : $v (attendu X.Y.Z)"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Capacitor sync
+        working-directory: mobile
+        run: |
+          npm ci
+          npx cap sync android
+
+      - name: Build APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease -PappVersion=${{ steps.version.outputs.version }} --no-daemon --stacktrace
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release.apk ../dist/taskman-${{ steps.version.outputs.version }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taskman-${{ steps.version.outputs.version }}
+          path: mobile/dist/*.apk
+
+      - name: Publish GitHub Release
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="app-v${{ steps.version.outputs.version }}"
+          gh release create "$tag" mobile/dist/*.apk \
+            --target "$GITHUB_SHA" \
+            --title "Taskman Android ${{ steps.version.outputs.version }}" \
+            --generate-notes

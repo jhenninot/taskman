@@ -331,3 +331,14 @@ button.link { border: none; background: none; padding: 0; color: var(--accent); 
   .task:has(> .tlink) { display: grid; grid-template-columns: auto 1fr; row-gap: .4rem; }
   .task > .tlink { grid-column: 2; justify-self: start; }
 }
+
+/* Android app: update available */
+.update-banner {
+  display: flex; align-items: center; gap: .5rem; width: 100%; margin-bottom: 1rem;
+  padding: .7rem 1rem; border: 1px solid var(--accent); border-radius: var(--radius);
+  background: var(--accent-soft); color: var(--text); text-align: left; cursor: pointer;
+}
+.update-banner span { flex: 1; }
+.update-banner strong { color: var(--accent); }
+.update-box { border: 1px solid var(--border); border-radius: var(--radius); padding: .75rem; margin: .5rem 0; }
+.release-notes { white-space: pre-line; max-height: 8rem; overflow: auto; }
