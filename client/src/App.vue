@@ -16,6 +16,8 @@ import ProjectEditor from './components/ProjectEditor.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
 import TaskEditor from './components/TaskEditor.vue';
 import TaskLink from './components/TaskLink.vue';
+import DragLayer from './components/DragLayer.vue';
+import { drag, dropClass, onTaskDrop, vTaskDrag } from './taskDrag.js';
 import { notesPreview } from './links.js';
 import { ANDROID_APK_URL, isAndroidBrowser, isNative, nativeCall, nativeSync, sharedTaskDraft } from './native.js';
 
@@ -32,7 +34,8 @@ const editingTask = ref(null);
 const editingProject = ref(null);
 const showSettings = ref(false);
 const menuOpen = ref(false);
-const toast = ref('');
+const toast = ref(''); // message shown at the bottom
+const toastAction = ref(null); // { label, run } for a button in the toast (Annuler)
 let pendingTaskId = null;
 let pendingDraft = null; // new task to open after loading: from the widget "+" or Android "Partager"
 const appUpdate = ref(null); // Android app: newer release found on GitHub
@@ -50,9 +53,19 @@ watch(folded, (f) => localStorage.setItem('taskman.foldedClients', JSON.stringif
 
 setUnauthorizedHandler(() => { user.value = null; });
 
-function notify(msg) {
+let toastTimer = null;
+function notify(msg, action = null) {
   toast.value = msg;
-  setTimeout(() => { if (toast.value === msg) toast.value = ''; }, 3500);
+  toastAction.value = action;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.value = ''; toastAction.value = null; }, action ? 6000 : 3500);
+}
+
+function runToastAction() {
+  const action = toastAction.value;
+  toast.value = '';
+  toastAction.value = null;
+  action?.run();
 }
 
 async function guard(fn) {
@@ -142,6 +155,7 @@ onMounted(async () => {
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
+    if (document.querySelector('.move-sheet')) return; // the sheet closes itself first
     if (editingTask.value) editingTask.value = null;
     else if (editingProject.value) editingProject.value = null;
     else if (showClients.value) showClients.value = false;
@@ -243,6 +257,44 @@ async function moveTask({ taskId, stageId, position }) {
   });
 }
 
+/** What PATCH /tasks/:id needs to put a task back where it was (project, stage, position). */
+function placement(task) {
+  return task.project_id === null
+    ? { project_id: null }
+    : { project_id: task.project_id, stage_id: task.stage_id, position: task.position };
+}
+
+function projectName(id) {
+  return id === null ? 'Sans projet' : projectById.value[id]?.name ?? 'projet';
+}
+
+/** Moves a task to another project (drag and drop, « Déplacer vers… »), with Annuler in the toast. */
+async function moveToProject(task, projectId) {
+  if (!task?.id || task.project_id === projectId) return;
+  const back = placement(task);
+  await guard(async () => {
+    const updated = await api.updateTask(task.id, { project_id: projectId });
+    Object.assign(tasks.value.find((t) => t.id === task.id) ?? task, updated);
+    refreshProjects();
+    announceMove(task.id, projectId, back);
+  });
+}
+
+function announceMove(taskId, projectId, back) {
+  const stage = projectId === null ? '' : ` (${tasks.value.find((t) => t.id === taskId)?.done ? 'Terminé' : 'Todo'})`;
+  notify(`Déplacée vers ${projectName(projectId)}${stage}`, {
+    label: 'Annuler',
+    run: () => guard(async () => {
+      const restored = await api.updateTask(taskId, back);
+      const local = tasks.value.find((t) => t.id === taskId);
+      if (local) Object.assign(local, restored);
+      refreshProjects();
+    }),
+  });
+}
+
+onTaskDrop(moveToProject);
+
 async function stagesChanged(stages) {
   const project = projectById.value[editingProject.value?.id];
   if (project) project.stages = stages;
@@ -297,8 +349,10 @@ async function saveTask(data) {
   const current = editingTask.value;
   await guard(async () => {
     if (current.id) {
+      const back = placement(current);
       const updated = await api.updateTask(current.id, data);
       Object.assign(tasks.value.find((t) => t.id === current.id), updated);
+      if (back.project_id !== updated.project_id) announceMove(current.id, updated.project_id, back);
     } else {
       tasks.value.push(await api.createTask(data));
     }
@@ -360,7 +414,7 @@ async function deleteProject() {
 <template>
   <div v-if="user === undefined" class="splash">Chargement…</div>
   <LoginView v-else-if="user === null" @logged-in="onLoggedIn" />
-  <div v-else class="layout" :class="{ 'menu-open': menuOpen }">
+  <div v-else class="layout" :class="{ 'menu-open': menuOpen, 'task-dragging': drag.task }">
     <aside class="sidebar">
       <div class="brand">
         <img src="/icon.svg" alt="" width="28" height="28" />
@@ -393,7 +447,8 @@ async function deleteProject() {
             </button>
             <template v-if="!isFolded(g)">
               <button
-                v-for="p in g.projects" :key="p.id" class="nav-item indent" :class="{ active: view === p.id }"
+                v-for="p in g.projects" :key="p.id" class="nav-item indent" :class="[{ active: view === p.id }, dropClass(p.id)]"
+                :data-drop-project="p.id"
                 @click="select(p.id)"
               >
                 <span class="nav-label"><i class="dot" :style="{ background: p.color }"></i>{{ p.name }}</span>
@@ -404,7 +459,8 @@ async function deleteProject() {
         </template>
         <template v-else>
           <button
-            v-for="p in projects" :key="p.id" class="nav-item" :class="{ active: view === p.id }"
+            v-for="p in projects" :key="p.id" class="nav-item" :class="[{ active: view === p.id }, dropClass(p.id)]"
+            :data-drop-project="p.id"
             @click="select(p.id)"
           >
             <span class="nav-label"><i class="dot" :style="{ background: p.color }"></i>{{ p.name }}</span>
@@ -468,7 +524,7 @@ async function deleteProject() {
         @move="moveTask" @open="editingTask = $event"
       />
       <ul v-else class="tasks">
-        <li v-for="t in visible" :key="t.id" class="task" :class="{ done: t.done }">
+        <li v-for="t in visible" :key="t.id" v-task-drag="t" class="task" :class="{ done: t.done }">
           <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="toggle(t)" />
           <button class="task-body" @click="editingTask = t">
             <span class="task-title">{{ t.title }}</span>
@@ -492,7 +548,9 @@ async function deleteProject() {
     <TaskEditor
       v-if="editingTask" :key="editingTask.id ?? 'new'" :task="editingTask" :projects="projects"
       :default-reminder="DEFAULT_REMINDER" @save="saveTask" @delete="deleteTask" @close="editingTask = null"
+      :clients="clients"
     />
+    <DragLayer :projects="projects" :project-by-id="projectById" />
     <ProjectEditor
       v-if="editingProject" :project="editingProject" :clients="clients"
       @client-created="clientCreated" @save="saveProject" @delete="deleteProject" @close="editingProject = null"
@@ -502,6 +560,9 @@ async function deleteProject() {
       v-if="showSettings" :user="user" :section="settingsSection" @updated="appUpdate = $event"
       @close="showSettings = false; settingsSection = ''" @logout="logout" @clients="showSettings = false; showClients = true" />
     <ClientsPanel v-if="showClients" :clients="clients" @close="showClients = false" @change="refreshClients" @error="notify" />
-    <div v-if="toast" class="toast" role="status">{{ toast }}</div>
+    <div v-if="toast" class="toast" :class="{ 'with-action': toastAction }" role="status">
+      <span>{{ toast }}</span>
+      <button v-if="toastAction" type="button" class="toast-action" @click="runToastAction">{{ toastAction.label }}</button>
+    </div>
   </div>
 </template>

@@ -115,3 +115,30 @@ test('middle stages can be added, renamed, reordered and deleted; fixed ones can
   await bob.post(base).send({ name: 'Intrus' }).expect(404);
   await bob.patch(`/api/tasks/${a.id}`).send({ stage_id: review.id }).expect(404);
 });
+
+test('moving a task to another project lands in Todo (Terminé if done), and Annuler puts it back', async () => {
+  const { app, db } = setup();
+  const agent = await loggedIn(app, db);
+  const a = (await agent.post('/api/projects').send({ name: 'A' }).expect(201)).body;
+  const b = (await agent.post('/api/projects').send({ name: 'B' }).expect(201)).body;
+  const middle = a.stages.find((s) => s.kind === 'middle');
+  const task = (await agent.post('/api/tasks').send({ title: 'T', project_id: a.id }).expect(201)).body;
+  const placed = (await agent.patch(`/api/tasks/${task.id}`).send({ stage_id: middle.id, position: 7 }).expect(200)).body;
+
+  const moved = (await agent.patch(`/api/tasks/${task.id}`).send({ project_id: b.id }).expect(200)).body;
+  assert.equal(moved.project_id, b.id);
+  assert.equal(moved.stage_id, b.stages.find((s) => s.kind === 'todo').id);
+
+  // Annuler: back to its project, stage and position.
+  const back = (await agent.patch(`/api/tasks/${task.id}`)
+    .send({ project_id: a.id, stage_id: placed.stage_id, position: placed.position }).expect(200)).body;
+  assert.deepEqual([back.project_id, back.stage_id, back.position, back.done], [a.id, middle.id, 7, false]);
+
+  // A done task stays done and goes to Terminé; undoing to « Sans projet » clears the stage.
+  await agent.patch(`/api/tasks/${task.id}`).send({ done: true }).expect(200);
+  const doneMoved = (await agent.patch(`/api/tasks/${task.id}`).send({ project_id: b.id }).expect(200)).body;
+  assert.equal(doneMoved.stage_id, b.stages.find((s) => s.kind === 'done').id);
+  assert.equal(doneMoved.done, true);
+  const inbox = (await agent.patch(`/api/tasks/${task.id}`).send({ project_id: null }).expect(200)).body;
+  assert.deepEqual([inbox.project_id, inbox.stage_id], [null, null]);
+});

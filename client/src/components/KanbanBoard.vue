@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatDue } from '../dates.js';
 import { notesPreview } from '../links.js';
 import TaskLink from './TaskLink.vue';
+import { beginExternal, drag, finish, track } from '../taskDrag.js';
 
 const props = defineProps({
   stages: { type: Array, required: true },
@@ -36,9 +37,37 @@ function positionAt(list, index) {
   return 1;
 }
 
+// While SortableJS drags a card, follow the pointer so it can also be dropped on another project.
+const followPointer = (e) => track(e.clientX, e.clientY);
+const followTouch = (e) => { if (e.touches[0]) track(e.touches[0].clientX, e.touches[0].clientY); };
+
+function onStart(evt) {
+  dragging.value = true;
+  navigator.vibrate?.(15);
+  beginExternal(props.tasks.find((t) => t.id === Number(evt.item.dataset.id)));
+  window.addEventListener('pointermove', followPointer);
+  window.addEventListener('touchmove', followTouch);
+}
+
+function stopFollowing() {
+  window.removeEventListener('pointermove', followPointer);
+  window.removeEventListener('touchmove', followTouch);
+}
+
 function onEnd(evt) {
   dragging.value = false;
+  stopFollowing();
   const taskId = Number(evt.item.dataset.id);
+  if (drag.over) {
+    // Dropped on a project of the menu or of the bottom bar: undo SortableJS's DOM move, the task leaves the board.
+    evt.from.insertBefore(evt.item, evt.from.children[evt.oldIndex] ?? null);
+    finish();
+    // SortableJS swallows the next click after a fallback drag; released outside the board, that click
+    // never comes and the next real click (on the menu…) would be lost. Feed it a harmless one.
+    setTimeout(() => document.body.dispatchEvent(new MouseEvent('click', { bubbles: true })), 0);
+    return;
+  }
+  finish({ drop: false });
   const fromStage = Number(evt.from.dataset.stage);
   const toStage = Number(evt.to.dataset.stage);
   if (fromStage === toStage && evt.oldIndex === evt.newIndex) return;
@@ -64,14 +93,14 @@ function mount() {
     scroll: true,
     bubbleScroll: true,
     scrollSensitivity: 60,
-    onStart: () => { dragging.value = true; navigator.vibrate?.(15); },
+    onStart,
     onEnd,
   }));
 }
 
 onMounted(mount);
 watch(() => props.stages.map((s) => s.id).join(), () => nextTick(mount));
-onBeforeUnmount(() => sortables.forEach((s) => s.destroy()));
+onBeforeUnmount(() => { stopFollowing(); sortables.forEach((s) => s.destroy()); });
 </script>
 
 <template>

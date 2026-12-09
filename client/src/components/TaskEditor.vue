@@ -1,13 +1,15 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
-import { ExternalLink, Link } from 'lucide-vue-next';
+import { ExternalLink, FolderInput, Link } from 'lucide-vue-next';
 import { REMINDER_CHOICES, fromLocalInput, toLocalInput } from '../dates.js';
 import { linkLabel } from '../links.js';
+import MoveSheet from './MoveSheet.vue';
 import RichTextEditor from './RichTextEditor.vue';
 
 const props = defineProps({
   task: { type: Object, required: true },
   projects: { type: Array, required: true },
+  clients: { type: Array, default: () => [] },
   defaultReminder: { type: Number, default: 60 },
 });
 const emit = defineEmits(['save', 'delete', 'close']);
@@ -30,6 +32,15 @@ function pickStage() {
   form.done = stages.value.find((s) => s.id === form.stage_id)?.kind === 'done';
 }
 const error = ref('');
+const showMove = ref(false);
+
+/** « Déplacer vers… »: changes the project and saves the task with its other edits. */
+function moveTo(projectId) {
+  showMove.value = false;
+  form.project_id = projectId;
+  form.stage_id = null;
+  save();
+}
 
 /** The typed link as a full URL ("jira.x.fr/…" gets https://), '' when empty, null when invalid. */
 const normalizedLink = computed(() => {
@@ -94,13 +105,18 @@ function save() {
         <span class="field-label">Notes</span>
         <RichTextEditor v-model="form.notes" />
       </div>
-      <label>
-        Projet
-        <select v-model="form.project_id">
-          <option :value="null">Sans projet</option>
-          <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
-        </select>
-      </label>
+      <div class="field">
+        <label for="task-project" class="field-label">Projet</label>
+        <span class="project-field">
+          <select id="task-project" v-model="form.project_id">
+            <option :value="null">Sans projet</option>
+            <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+          </select>
+          <button v-if="!isNew" type="button" class="with-icon" @click="showMove = true">
+            <FolderInput :size="16" aria-hidden="true" />Déplacer vers…
+          </button>
+        </span>
+      </div>
       <label v-if="stages.length">
         Étape
         <select v-model="form.stage_id" @change="pickStage">
@@ -130,5 +146,9 @@ function save() {
         <button class="primary">Enregistrer</button>
       </div>
     </form>
+    <MoveSheet
+      v-if="showMove" :title="form.title" :current="task.project_id ?? null" :projects="projects" :clients="clients"
+      @pick="moveTo" @close="showMove = false"
+    />
   </div>
 </template>

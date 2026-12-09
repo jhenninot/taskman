@@ -7,6 +7,7 @@ import { formatDue } from '../dates.js';
 import { filterByClient, groupByClient } from '../clients.js';
 import { stageColor, summarize } from '../dashboard.js';
 import TaskLink from './TaskLink.vue';
+import { dropClass, vTaskDrag } from '../taskDrag.js';
 
 const props = defineProps({
   mode: { type: String, required: true }, // 'cards' | 'agenda'
@@ -94,7 +95,7 @@ const groups = computed(() => [
         <section>
           <h2>À traiter</h2>
           <ul v-if="toHandle.length" class="tasks">
-            <li v-for="t in shownTodo" :key="t.id" class="task">
+            <li v-for="t in shownTodo" :key="t.id" v-task-drag="t" class="task">
               <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="emit('toggle', t)" />
               <button class="task-body" @click="emit('open', t)">
                 <span class="task-title">{{ t.title }}</span>
@@ -126,7 +127,10 @@ const groups = computed(() => [
             <span v-if="g.late" class="hint late">· {{ g.late }} en retard</span>
           </h3>
           <div v-if="g.cards.length" class="pgrid">
-            <button v-for="c in g.cards" :key="c.project.id" class="pcard" @click="emit('select', c.project.id)">
+            <button
+              v-for="c in g.cards" :key="c.project.id" class="pcard" :class="dropClass(c.project.id)" :data-drop-project="c.project.id"
+              @click="emit('select', c.project.id)"
+            >
               <span class="pcard-head">
                 <span class="pname"><i class="dot" :style="{ background: c.project.color }"></i><span>{{ c.project.name }}</span></span>
                 <span v-if="c.late" class="badge danger">{{ c.late }} en retard</span>
@@ -158,7 +162,7 @@ const groups = computed(() => [
           <template v-if="typeof clientFilter !== 'number'">
           <h2 class="mt">Hors projet</h2>
           <ul v-if="s.inbox.length" class="tasks">
-            <li v-for="t in s.inbox.slice(0, INBOX_LIMIT)" :key="t.id" class="task">
+            <li v-for="t in s.inbox.slice(0, INBOX_LIMIT)" :key="t.id" v-task-drag="t" class="task">
               <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="emit('toggle', t)" />
               <button class="task-body" @click="emit('open', t)">
                 <span class="task-title">{{ t.title }}</span>
@@ -183,7 +187,10 @@ const groups = computed(() => [
 
     <template v-else>
       <div v-if="s.projectCards.length" class="chips">
-        <button v-for="c in s.projectCards" :key="c.project.id" class="chip" @click="emit('select', c.project.id)">
+        <button
+          v-for="c in s.projectCards" :key="c.project.id" class="chip" :class="dropClass(c.project.id)" :data-drop-project="c.project.id"
+          @click="emit('select', c.project.id)"
+        >
           <svg width="44" height="44" viewBox="0 0 40 40" aria-hidden="true">
             <circle cx="20" cy="20" r="16" fill="none" stroke="var(--border)" stroke-width="5" />
             <circle
@@ -208,7 +215,7 @@ const groups = computed(() => [
       <section v-for="g in groups" :key="g.key" class="grp" :class="{ danger: g.key === 'late' }">
         <h3><component :is="g.icon" :size="16" aria-hidden="true" />{{ g.label }}<span class="badge">{{ g.tasks.length }}</span></h3>
         <ul class="tasks">
-          <li v-for="t in g.tasks" :key="t.id" class="task">
+          <li v-for="t in g.tasks" :key="t.id" v-task-drag="t" class="task">
             <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="emit('toggle', t)" />
             <button class="task-body" @click="emit('open', t)">
               <span class="task-title">{{ t.title }}</span>
