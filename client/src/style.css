@@ -562,3 +562,16 @@ button.small { padding: .3rem .6rem; font-size: .85rem; }
 @media (max-width: 760px) { .email-zones { display: none; } }
 .rich img { max-width: 100%; height: auto; vertical-align: middle; }
 .rte-status { margin: 0; padding: .2rem .5rem; font-size: .8rem; align-self: center; }
+
+/* Task window: resizable (corner handle) or full screen; the notes take the extra height */
+.dialog-head { display: flex; align-items: center; gap: .25rem; margin-bottom: .75rem; }
+.dialog-head h2 { margin: 0; }
+@media (min-width: 761px) {
+  .task-dialog { resize: both; min-width: 420px; min-height: 320px; max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem); }
+  .task-dialog.sized { max-width: calc(100vw - 2rem); }
+  .task-dialog .rte-body .tiptap { max-height: max(45vh, var(--notes-max, 0px)); }
+  .backdrop:has(.task-dialog.full) { padding: 0; place-items: stretch; }
+  .task-dialog.full { resize: none; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; }
+  .task-dialog.full .dialog-head, .task-dialog.full > * { max-width: 1100px; margin-left: auto; margin-right: auto; }
+  .task-dialog.full .dialog-head { margin-bottom: .75rem; }
+}

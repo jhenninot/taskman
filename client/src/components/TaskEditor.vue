@@ -1,7 +1,7 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { api } from '../api.js';
-import { ExternalLink, FolderInput, Link } from 'lucide-vue-next';
+import { ExternalLink, FolderInput, Link, Maximize2, Minimize2, RotateCcw } from 'lucide-vue-next';
 import { REMINDER_CHOICES, fromLocalInput, toLocalInput } from '../dates.js';
 import { linkLabel } from '../links.js';
 import MoveSheet from './MoveSheet.vue';
@@ -18,6 +18,45 @@ const props = defineProps({
 const emit = defineEmits(['save', 'delete', 'close', 'attachments', 'error']);
 const attachments = ref(null);
 const dropping = ref(false);
+
+// Window size: resizable from its bottom-right corner, or full screen. Both are remembered.
+const SIZE_KEY = 'taskman.taskDialog';
+const stored = JSON.parse(localStorage.getItem(SIZE_KEY) ?? '{}');
+const full = ref(Boolean(stored.full));
+const size = ref(stored.width && stored.height ? { width: stored.width, height: stored.height } : null);
+const dialog = ref(null);
+const notesMax = ref(null); // the notes grow with the window
+const remember = () => localStorage.setItem(SIZE_KEY, JSON.stringify({ full: full.value, ...(size.value ?? {}) }));
+function toggleFull() {
+  full.value = !full.value;
+  remember();
+}
+function resetSize() {
+  size.value = null;
+  full.value = false;
+  localStorage.removeItem(SIZE_KEY);
+  if (dialog.value) dialog.value.style.width = dialog.value.style.height = '';
+}
+const dialogStyle = computed(() => (full.value || !size.value ? {} : { width: `${size.value.width}px`, height: `${size.value.height}px` }));
+let observer;
+let settled = false;
+onMounted(() => {
+  observer = new ResizeObserver(() => {
+    const el = dialog.value;
+    if (!el) return;
+    notesMax.value = Math.max(160, el.clientHeight - 470);
+    // A size change made with the corner handle (not by opening, content or full screen) is kept.
+    const { width, height } = el.style;
+    if (settled && !full.value && width && height) {
+      size.value = { width: parseInt(width, 10), height: parseInt(height, 10) };
+      remember();
+    }
+  });
+  observer.observe(dialog.value);
+  setTimeout(() => { settled = true; }, 300);
+});
+onBeforeUnmount(() => observer?.disconnect());
+const canResize = window.matchMedia('(min-width: 761px)').matches;
 
 /** Picture inserted in the notes: stored as an attachment of the task (linked on save for a new task). */
 async function uploadImage(file) {
@@ -103,10 +142,20 @@ function save() {
 <template>
   <div class="backdrop" @click.self="emit('close')">
     <form
-      class="dialog task-dialog" :class="{ dropping }" data-file-zone @submit.prevent="save"
+      ref="dialog" class="dialog task-dialog" :class="{ dropping, full, sized: Boolean(size) && !full }" :style="[dialogStyle, notesMax && (full || size) ? { '--notes-max': `${notesMax}px` } : {}]"
+      data-file-zone @submit.prevent="save"
       @dragover="hasFiles($event) && (dropping = true)" @dragleave.self="dropping = false" @drop.prevent="onDrop"
     >
-      <h2>{{ isNew ? 'Nouvelle tâche' : 'Modifier la tâche' }}</h2>
+      <div class="dialog-head">
+        <h2>{{ isNew ? 'Nouvelle tâche' : 'Modifier la tâche' }}</h2>
+        <span class="spacer"></span>
+        <button v-if="canResize && (size || full)" type="button" class="icon" title="Taille par défaut" aria-label="Taille par défaut" @click="resetSize">
+          <RotateCcw :size="16" />
+        </button>
+        <button v-if="canResize" type="button" class="icon" :title="full ? 'Réduire' : 'Plein écran'" :aria-label="full ? 'Réduire' : 'Plein écran'" @click="toggleFull">
+          <Minimize2 v-if="full" :size="17" /><Maximize2 v-else :size="17" />
+        </button>
+      </div>
       <label>
         Titre
         <input v-model="form.title" required autofocus maxlength="500" />
