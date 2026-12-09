@@ -89,36 +89,47 @@ export const hasFiles = (event) => [...(event.dataTransfer?.types ?? [])].includ
  * Files dragged from the computer onto a task (list row, Kanban card, dashboard row: any element with
  * `data-file-task="<id>"`). `over` holds the task id under the pointer, for highlighting.
  */
-export const fileDrag = reactive({ active: false, over: null });
+export const fileDrag = reactive({ active: false, over: null, zone: null });
 
-export function installFileDrop({ onTask, onElsewhere }) {
+/**
+ * `onZone(name, files)` receives drops on elements with `data-drop-zone="<name>"`
+ * (the « Créer une tâche » / « Joindre à une tâche » zones shown for emails).
+ */
+export function installFileDrop({ onTask, onElsewhere, onZone = () => {} }) {
   let leaveTimer = null;
   const target = (e) => {
-    const el = e.target instanceof Element ? e.target.closest('[data-file-task], [data-file-zone]') : null;
-    if (!el) return { task: null, zone: false };
-    return { task: el.dataset.fileTask ? Number(el.dataset.fileTask) : null, zone: el.hasAttribute('data-file-zone') };
+    const el = e.target instanceof Element ? e.target.closest('[data-file-task], [data-file-zone], [data-drop-zone]') : null;
+    if (!el) return { task: null, zone: false, named: null };
+    return {
+      task: el.dataset.fileTask ? Number(el.dataset.fileTask) : null,
+      zone: el.hasAttribute('data-file-zone'),
+      named: el.dataset.dropZone ?? null,
+    };
   };
   document.addEventListener('dragover', (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault(); // never let the browser open the file in place of the app
     clearTimeout(leaveTimer);
-    const { task, zone } = target(e);
+    const { task, zone, named } = target(e);
     fileDrag.active = true;
     fileDrag.over = zone ? null : task;
-    e.dataTransfer.dropEffect = task || zone || onElsewhere() ? 'copy' : 'none';
+    fileDrag.zone = named;
+    // Always 'copy': with 'move', Outlook classique deletes the email it was dragged from.
+    e.dataTransfer.dropEffect = task || zone || named || onElsewhere() ? 'copy' : 'none';
   });
   document.addEventListener('dragleave', () => {
     clearTimeout(leaveTimer);
-    leaveTimer = setTimeout(() => Object.assign(fileDrag, { active: false, over: null }), 80);
+    leaveTimer = setTimeout(() => Object.assign(fileDrag, { active: false, over: null, zone: null }), 80);
   });
   document.addEventListener('drop', (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault();
-    Object.assign(fileDrag, { active: false, over: null });
-    const { task, zone } = target(e);
+    Object.assign(fileDrag, { active: false, over: null, zone: null });
+    const { task, zone, named } = target(e);
     if (zone) return; // the zone (task editor) handles its own drop
     const files = filesFromEvent(e);
-    if (task) onTask(task, files);
+    if (named) onZone(named, files);
+    else if (task) onTask(task, files);
     else onElsewhere()?.(files);
   });
 }

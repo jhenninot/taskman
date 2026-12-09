@@ -61,6 +61,8 @@ export const api = {
   renameAttachment: (id, name) => call('PATCH', `/attachments/${id}`, { name }),
   deleteAttachment: (id) => call('DELETE', `/attachments/${id}`),
   attachmentLink: (id) => call('GET', `/attachments/${id}/link`),
+  emailAttach: (token, body) => call('POST', `/email-import/${token}/attach`, body),
+  emailForget: (token) => call('DELETE', `/email-import/${token}`),
   linkAttachment: (id, taskId) => call('PUT', `/attachments/${id}/tasks/${taskId}`),
   unlinkAttachment: (id, taskId) => call('DELETE', `/attachments/${id}/tasks/${taskId}`),
   /** Sends one file as the raw request body; links it to taskId when given. */

@@ -13,7 +13,7 @@ const MsgReader = msgreader.default ?? msgreader;
 const { decompressRTF } = decompressrtf;
 
 const CFB_MAGIC = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
-const MAX_NOTES = 200_000;
+const MAX_NOTES = 95_000; // tasks accept 100 000 characters of notes
 
 export class EmailError extends Error {}
 

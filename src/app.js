@@ -9,6 +9,7 @@ import { attachmentRoutes, publicFileRoutes } from './routes/attachments.js';
 import { appRoutes } from './routes/app.js';
 import { authRoutes } from './routes/auth.js';
 import { clientRoutes } from './routes/clients.js';
+import { emailImportRoutes } from './routes/emailImport.js';
 import { mcpRoutes } from './mcp/http.js';
 import { projectRoutes } from './routes/projects.js';
 import { pushRoutes } from './routes/push.js';
@@ -36,7 +37,7 @@ export function createApp(db, {
 
   // Reject cross-site form posts: every mutating API call must be JSON (file uploads carry X-Filename instead).
   app.use('/api', (req, res, next) => {
-    if (req.method === 'POST' && req.path === '/attachments' && req.headers['x-filename']) return next();
+    if (req.method === 'POST' && ['/attachments', '/email-import'].includes(req.path) && req.headers['x-filename']) return next();
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['content-length'] !== '0'
       && req.headers['content-type'] && !req.is('application/json')) {
       return res.status(415).json({ error: 'Content-Type application/json attendu.' });
@@ -47,6 +48,7 @@ export function createApp(db, {
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/api/files', publicFileRoutes(db, files));
   app.use('/api/attachments', requireUser, attachmentRoutes(db, files));
+  app.use('/api/email-import', requireUser, emailImportRoutes(db, files));
   app.use('/api/auth', authRoutes(db, { secureCookies }));
   app.use('/api/app', requireUser, appRoutes({ fetchImpl }));
   app.use('/api/clients', requireUser, clientRoutes(db));
@@ -76,6 +78,7 @@ export function createApp(db, {
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'JSON invalide.' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Fichier trop volumineux.' });
     const status = err.status ?? 500;
     if (status >= 500) console.error(err);
     res.status(status).json({ error: status >= 500 ? 'Erreur interne.' : err.message });

@@ -533,3 +533,30 @@ button.small { padding: .3rem .6rem; font-size: .85rem; }
   .lib-thumb { height: 96px; }
   .task > .attach-count { grid-column: 2; }
 }
+
+/* Email dropped from Outlook */
+.email-zones {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: max(1.25rem, env(safe-area-inset-bottom)); z-index: 25;
+  display: flex; gap: .75rem; width: min(640px, calc(100% - 2rem));
+}
+.email-zone {
+  flex: 1; display: flex; align-items: center; gap: .75rem; padding: 1rem 1.1rem; border-radius: 14px;
+  background: var(--surface); border: 2px dashed var(--accent); color: var(--accent); box-shadow: 0 10px 30px rgb(0 0 0 / .18);
+  transition: transform .12s, background .12s;
+}
+.email-zone * { pointer-events: none; }
+.email-zone b { display: block; color: var(--text); }
+.email-zone small { display: block; color: var(--muted); font-size: .8rem; }
+.email-zone.hot { background: var(--accent-soft); border-style: solid; transform: scale(1.04); }
+.email-dialog { width: min(720px, 100%); }
+.email-modes { margin-bottom: .9rem; }
+.email-modes button { padding: .4rem .8rem; }
+.email-from { display: flex; align-items: center; gap: .4rem; margin: -.4rem 0 .9rem; }
+.email-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.email-file { margin: 0; border: 1px solid var(--border); border-radius: 8px; padding: .5rem .7rem; min-width: 0; }
+.email-file .att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.email-file .hint { white-space: nowrap; }
+.email-ext { font-size: .65rem; font-weight: 700; border-radius: 4px; padding: .1rem .3rem; flex: none; }
+.email-target { display: flex; align-items: center; gap: .5rem; justify-content: space-between; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 8px; padding: .55rem .7rem; margin-bottom: .75rem; }
+.email-found { max-height: 260px; overflow-y: auto; margin-bottom: .75rem; }
+@media (max-width: 760px) { .email-zones { display: none; } }

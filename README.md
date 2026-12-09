@@ -115,6 +115,20 @@ Pour mettre à jour : remplacez le contenu du dossier, puis ↻ sur la carte de 
 
 GitHub › Actions › **Extension Chrome** › *Run workflow*, avec la version (ex. `1.1.0`) : le zip est publié dans une release `ext-v1.1.0`. Chaque push qui modifie `extension/` produit aussi le zip en artefact du workflow.
 
+## Emails Outlook
+
+Glissez un email dans Taskman (ordinateur) :
+
+- sur la zone **Créer une tâche** (en bas de l'écran pendant le glisser) : l'objet devient le titre, le corps passe dans les notes avec un en-tête De / À / Date / Objet, et chaque pièce jointe peut être reprise ou non (les images de signature sont décochées). L'email d'origine peut aussi être gardé en pièce jointe ;
+- sur une **tâche** (carte Kanban, ligne de liste ou du tableau de bord) ou sur la zone **Joindre à une tâche** : l'email est ajouté en pièce jointe, avec ses pièces jointes si vous les cochez.
+
+Selon la version d'Outlook :
+
+- **Outlook classique (Windows)** : glisser directement l'email vers Chrome ou Edge (fichier `.msg`). Taskman demande une copie, l'email reste dans Outlook ;
+- **nouvel Outlook / Outlook sur le web** : le glisser direct vers une page web n'est pas possible (limite de Microsoft). Glissez d'abord l'email sur le bureau (fichier `.eml`), ou *… › Enregistrer sous*, puis déposez le fichier dans Taskman.
+
+Les fichiers `.eml` d'autres messageries (Thunderbird, Apple Mail…) fonctionnent aussi. La taille maximale est celle des pièces jointes (`ATTACHMENT_MAX_MB`).
+
 ## Variables d'environnement
 
 | Variable | Défaut | Rôle |
@@ -146,6 +160,7 @@ Toutes les routes sauf `/api/health` et `/api/auth/login` demandent une session,
 - `GET|POST /api/projects` · `PATCH|DELETE /api/projects/:id`
 - `GET|POST /api/projects/:id/stages` · `PUT /api/projects/:id/stages/order` (`{ ids }` des étapes intermédiaires) · `PATCH|DELETE /api/projects/:id/stages/:stageId`
 - `GET /api/tasks?project_id=<id|none>&done=<0|1>&q=<texte>&limit=<n>` · `POST /api/tasks` · `POST /api/tasks/:id/links` (`{ url, title }` : remplit le Lien s'il est vide, sinon ajoute la page sous « Liens » en fin de notes) · `GET|PATCH|DELETE /api/tasks/:id` (`stage_id`, `position` pour le Kanban ; `done` reste synchronisé avec l'étape Terminé)
+- `POST /api/email-import` (fichier `.msg`/`.eml` brut, en-tête `X-Filename`) → titre, notes, pièces jointes et `token` valable 30 min · `POST /api/email-import/:token/attach` (`{ task_id, attachments: [index], original }`) · `DELETE /api/email-import/:token`
 - `GET /api/app/android` · `GET /api/app/android.apk` · `GET /api/app/extension` · `GET /api/app/extension.zip` (dernières versions publiées sur GitHub)
 - `GET|POST /api/tokens` · `DELETE /api/tokens/:id` (jetons API, session obligatoire)
 - `GET /api/push/public-key` · `POST /api/push/subscribe` · `POST /api/push/unsubscribe` · `POST /api/push/test`

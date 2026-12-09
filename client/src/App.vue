@@ -1,7 +1,7 @@
 <script setup>
 import {
   Bell, Building2, CalendarDays, ChevronDown, ChevronRight, CalendarRange, CircleCheck, Clock, Inbox, LayoutDashboard, LayoutGrid, List, ListTodo, Menu, PartyPopper, Pencil, Plus,
-  Settings, SquareKanban, Sun, Download, X, Paperclip,
+  Settings, SquareKanban, Sun, Download, X, Paperclip, MailPlus,
 } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
 import { api, setUnauthorizedHandler } from './api.js';
@@ -10,6 +10,8 @@ import { syncPush } from './push.js';
 import { groupByClient } from './clients.js';
 import { fileDrag, installFileDrop } from './attachments.js';
 import AttachmentLibrary from './components/AttachmentLibrary.vue';
+import EmailImport from './components/EmailImport.vue';
+import { isEmailFile } from './email.js';
 import ClientsPanel from './components/ClientsPanel.vue';
 import Dashboard from './components/Dashboard.vue';
 import KanbanBoard from './components/KanbanBoard.vue';
@@ -159,7 +161,7 @@ onMounted(async () => {
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (document.querySelector('.move-sheet, .preview-backdrop, .picker-backdrop')) return; // they close themselves first
+    if (document.querySelector('.move-sheet, .preview-backdrop, .picker-backdrop, .email-backdrop')) return; // they close themselves first
     if (editingTask.value) editingTask.value = null;
     else if (editingProject.value) editingProject.value = null;
     else if (showClients.value) showClients.value = false;
@@ -167,8 +169,20 @@ onMounted(async () => {
     else menuOpen.value = false;
   });
   installFileDrop({
-    onTask: attachToTask,
-    onElsewhere: () => (view.value === 'attachments' ? (files) => library.value?.upload(files) : null),
+    onTask: (taskId, files) => {
+      const others = takeEmails(files, 'attach', tasks.value.find((t) => t.id === taskId));
+      if (others.length) attachToTask(taskId, others);
+    },
+    onElsewhere: () => (files) => {
+      const others = takeEmails(files, 'create');
+      if (!others.length) return;
+      if (view.value === 'attachments') library.value?.upload(others);
+      else notify('Lâchez le fichier sur une tâche pour le joindre.');
+    },
+    onZone: (zone, files) => {
+      const others = takeEmails(files, zone === 'email-attach' ? 'attach' : 'create');
+      if (others.length) notify('Seuls les emails (.msg, .eml) vont ici : lâchez les autres fichiers sur une tâche.');
+    },
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && user.value) guard(load);
@@ -380,6 +394,30 @@ async function sendPending(task, { files, linkIds }) {
   for (const f of files) await api.uploadAttachment(f, task.id).catch((e) => notify(`${f.name} : ${e.message}`));
   local.attachment_count = (await api.attachments({ task_id: task.id }).catch(() => [])).length;
   libraryVersion.value++;
+}
+
+/**
+ * Emails among dropped files open the email dialog, one after the other. Returns the other files.
+ * mode: 'create' (new task from the email) or 'attach' (to `task`, or to a task picked in the dialog).
+ */
+const emailQueue = ref([]);
+let emailSeq = 0;
+function takeEmails(files, mode, task = null) {
+  const emails = files.filter(isEmailFile);
+  emailQueue.value.push(...emails.map((file) => ({ id: ++emailSeq, file, mode, task })));
+  return files.filter((f) => !isEmailFile(f));
+}
+function emailDone(kind, { task, count, skipped }) {
+  emailQueue.value.shift();
+  if (kind === 'created') tasks.value.push(task);
+  const local = tasks.value.find((t) => t.id === task.id);
+  if (local) local.attachment_count = (local.attachment_count ?? 0) + count;
+  if (count) libraryVersion.value++;
+  refreshProjects();
+  const what = kind === 'created' ? `Tâche « ${task.title} » créée` : `Email joint à « ${task.title} »`;
+  const files = kind === 'created' && count ? ` avec ${count > 1 ? `${count} pièces jointes` : '1 pièce jointe'}` : '';
+  notify(skipped.length ? `${what}${files}. Ignoré : ${skipped.map((s) => s.name).join(', ')} (${skipped[0].error})` : `${what}${files}.`,
+    { label: 'Ouvrir', run: () => { editingTask.value = tasks.value.find((t) => t.id === task.id) ?? task; } });
 }
 
 /** Files dropped from the computer on a task row or card. */
@@ -609,6 +647,19 @@ async function deleteProject() {
       :clients="clients"
     />
     <DragLayer :projects="projects" :project-by-id="projectById" />
+    <div v-if="fileDrag.active && !editingTask && !emailQueue.length" class="email-zones" aria-hidden="true">
+      <div class="email-zone" :class="{ hot: fileDrag.zone === 'email-create' }" data-drop-zone="email-create">
+        <MailPlus :size="22" /><span><b>Créer une tâche</b><small>depuis un email Outlook{{ currentProject ? ` · ${currentProject.name}` : '' }}</small></span>
+      </div>
+      <div class="email-zone" :class="{ hot: fileDrag.zone === 'email-attach' }" data-drop-zone="email-attach">
+        <Paperclip :size="22" /><span><b>Joindre à une tâche</b><small>ou lâchez l’email sur une tâche</small></span>
+      </div>
+    </div>
+    <EmailImport
+      v-if="emailQueue.length" :key="emailQueue[0].id" :file="emailQueue[0].file" :mode="emailQueue[0].mode"
+      :task="emailQueue[0].task" :tasks="tasks" :projects="projects" :project-id="currentProject?.id ?? null"
+      @created="emailDone('created', $event)" @attached="emailDone('attached', $event)" @close="emailQueue.shift()"
+    />
     <ProjectEditor
       v-if="editingProject" :project="editingProject" :clients="clients"
       @client-created="clientCreated" @save="saveProject" @delete="deleteProject" @close="editingProject = null"
