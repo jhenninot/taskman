@@ -128,6 +128,32 @@ export const MIGRATIONS = [
   );
   CREATE INDEX api_tokens_user ON api_tokens(user_id);
   `,
+  // v6: attachments. Files live in DATA_DIR/attachments (named by storage_key); one file can be
+  // linked to several tasks. Unlinking or deleting a task keeps the file in the library.
+  `
+  CREATE TABLE attachments (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('image', 'pdf', 'doc', 'other')),
+    size INTEGER NOT NULL,
+    storage_key TEXT NOT NULL UNIQUE,
+    width INTEGER,
+    height INTEGER,
+    has_thumb INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX attachments_user ON attachments(user_id, created_at);
+
+  CREATE TABLE task_attachments (
+    task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    attachment_id INTEGER NOT NULL REFERENCES attachments(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (task_id, attachment_id)
+  );
+  CREATE INDEX task_attachments_file ON task_attachments(attachment_id);
+  `,
 ];
 
 export const DEFAULT_STAGES = [

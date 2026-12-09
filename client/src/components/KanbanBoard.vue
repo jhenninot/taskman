@@ -1,5 +1,6 @@
 <script setup>
-import { Bell, Clock } from 'lucide-vue-next';
+import { Bell, Clock, Paperclip } from 'lucide-vue-next';
+import { fileDrag } from '../attachments.js';
 import Sortable from 'sortablejs';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { formatDue } from '../dates.js';
@@ -112,12 +113,13 @@ onBeforeUnmount(() => { stopFollowing(); sortables.forEach((s) => s.destroy()); 
       </header>
       <ul :ref="(el) => { lists[s.id] = el; }" class="cards" :data-stage="s.id">
         <li
-          v-for="t in byStage[s.id]" :key="t.id" class="kcard" :class="{ done: t.done }" :data-id="t.id"
+          v-for="t in byStage[s.id]" :key="t.id" class="kcard" :class="{ done: t.done, 'file-hot': fileDrag.over === t.id }" :data-id="t.id" :data-file-task="t.id"
           tabindex="0" @click="emit('open', t)" @keydown.enter="emit('open', t)"
         >
           <span class="task-title">{{ t.title }}</span>
-          <span v-if="t.due_at || t.notes || t.link" class="meta">
+          <span v-if="t.due_at || t.notes || t.link || t.attachment_count" class="meta">
             <TaskLink :href="t.link" />
+            <span v-if="t.attachment_count" class="attach-count" :title="`${t.attachment_count} pièce(s) jointe(s)`"><Paperclip :size="13" aria-hidden="true" />{{ t.attachment_count }}</span>
             <span v-if="t.due_at" class="due" :class="{ late: overdue(t) }">
               <Clock :size="14" aria-hidden="true" />{{ formatDue(t.due_at) }}
               <Bell v-if="t.reminder_minutes !== null && !t.done" :size="14" aria-label="Rappel actif" />

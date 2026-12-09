@@ -5,6 +5,8 @@ import { REMINDER_CHOICES, fromLocalInput, toLocalInput } from '../dates.js';
 import { linkLabel } from '../links.js';
 import MoveSheet from './MoveSheet.vue';
 import RichTextEditor from './RichTextEditor.vue';
+import TaskAttachments from './TaskAttachments.vue';
+import { filesFromEvent, hasFiles } from '../attachments.js';
 
 const props = defineProps({
   task: { type: Object, required: true },
@@ -12,7 +14,15 @@ const props = defineProps({
   clients: { type: Array, default: () => [] },
   defaultReminder: { type: Number, default: 60 },
 });
-const emit = defineEmits(['save', 'delete', 'close']);
+const emit = defineEmits(['save', 'delete', 'close', 'attachments', 'error']);
+const attachments = ref(null);
+const dropping = ref(false);
+
+/** Files dropped anywhere on the editor go to its attachments. */
+function onDrop(event) {
+  dropping.value = false;
+  attachments.value?.addFiles(filesFromEvent(event));
+}
 
 const isNew = !props.task.id;
 const form = reactive({
@@ -77,13 +87,17 @@ function save() {
     && form.done === (stages.value.find((s) => s.id === form.stage_id)?.kind === 'done')) {
     data.stage_id = form.stage_id;
   }
+  if (isNew) data.attachments = attachments.value?.takePending();
   emit('save', data);
 }
 </script>
 
 <template>
   <div class="backdrop" @click.self="emit('close')">
-    <form class="dialog task-dialog" @submit.prevent="save">
+    <form
+      class="dialog task-dialog" :class="{ dropping }" data-file-zone @submit.prevent="save"
+      @dragover="hasFiles($event) && (dropping = true)" @dragleave.self="dropping = false" @drop.prevent="onDrop"
+    >
       <h2>{{ isNew ? 'Nouvelle tâche' : 'Modifier la tâche' }}</h2>
       <label>
         Titre
@@ -105,6 +119,7 @@ function save() {
         <span class="field-label">Notes</span>
         <RichTextEditor v-model="form.notes" />
       </div>
+      <TaskAttachments ref="attachments" :task-id="task.id ?? null" @count="emit('attachments', $event)" @error="emit('error', $event)" />
       <div class="field">
         <label for="task-project" class="field-label">Projet</label>
         <span class="project-field">

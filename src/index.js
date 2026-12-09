@@ -29,6 +29,8 @@ const app = createApp(db, {
   staticDir: env.STATIC_DIR ?? path.join(root, 'client', 'dist'),
   secureCookies: secure === 'auto' ? 'auto' : secure === 'true',
   defaultReminderMinutes: Number(env.DEFAULT_REMINDER_MINUTES ?? 60),
+  attachmentsDir: path.join(dataDir, 'attachments'),
+  maxAttachmentBytes: Number(env.ATTACHMENT_MAX_MB ?? 25) * 1024 * 1024,
 });
 
 const port = Number(env.PORT ?? 3000);

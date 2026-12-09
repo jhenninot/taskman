@@ -56,6 +56,29 @@ export const api = {
   updateTask: (id, t) => call('PATCH', `/tasks/${id}`, t),
   deleteTask: (id) => call('DELETE', `/tasks/${id}`),
 
+  attachments: (filters = {}) => call('GET', `/attachments?${new URLSearchParams(filters)}`),
+  attachmentStats: () => call('GET', '/attachments/stats'),
+  renameAttachment: (id, name) => call('PATCH', `/attachments/${id}`, { name }),
+  deleteAttachment: (id) => call('DELETE', `/attachments/${id}`),
+  attachmentLink: (id) => call('GET', `/attachments/${id}/link`),
+  linkAttachment: (id, taskId) => call('PUT', `/attachments/${id}/tasks/${taskId}`),
+  unlinkAttachment: (id, taskId) => call('DELETE', `/attachments/${id}/tasks/${taskId}`),
+  /** Sends one file as the raw request body; links it to taskId when given. */
+  async uploadAttachment(file, taskId = null) {
+    const res = await fetch(`/api/attachments${taskId ? `?task_id=${taskId}` : ''}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-Filename': encodeURIComponent(file.name || 'fichier') },
+      body: file,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 401) onUnauthorized();
+      throw new ApiError(res.status, data.error || (res.status === 413 ? 'Fichier trop volumineux.' : `Erreur ${res.status}`));
+    }
+    return data;
+  },
+
   tokens: () => call('GET', '/tokens'),
   createToken: (name) => call('POST', '/tokens', { name }),
   revokeToken: (id) => call('DELETE', `/tokens/${id}`),

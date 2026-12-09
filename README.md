@@ -9,6 +9,7 @@ Gestionnaire de tâches auto-hébergé : projets, tâches avec échéance, rappe
 - **Kanban** : chaque projet a une vue Liste et une vue Kanban (glisser-déposer, appui long sur mobile). Étapes Todo et Terminé fixes, étapes intermédiaires réglables dans « Modifier le projet ». Supprimer une étape envoie ses tâches dans l'étape précédente.
 - **Déplacer vers un projet** : sur tous les écrans, une tâche se glisse sur un projet du menu, ou sur une carte ou pastille projet du tableau de bord. Sur mobile, appui long puis glisser sur la barre de projets qui apparaît en bas. Le bouton « Déplacer vers… » de la fiche fait de même. La tâche arrive dans Todo (Terminé si elle est terminée), et le bandeau propose **Annuler**.
 - **Tâches** : notes en texte enrichi (gras, italique, titres, listes, citations, liens), assainies côté serveur, et un champ **Lien** (adresse http(s)) affiché en pastille cliquable sur la liste, le Kanban et le tableau de bord, avec la clé du ticket pour les liens Jira (`…/browse/ABC-123`).
+- **Pièces jointes** : fichiers joints aux tâches (bouton Ajouter, glisser-déposer sur la fiche ou directement sur une carte / ligne de tâche, Ctrl+V pour coller une capture, Photo sur mobile). Une même pièce peut être liée à plusieurs tâches. Le menu **Pièces jointes** est la bibliothèque : recherche (nom du fichier ou de la tâche), filtres type / client / projet / non liées, tri, aperçu (images, PDF, texte), ouvrir, télécharger, renommer, lier à une autre tâche, supprimer. Retirer une pièce d'une tâche, ou supprimer la tâche, la laisse dans la bibliothèque (« Non liée »). Un trombone indique le nombre de pièces sur les tâches.
 - **Rappels** : Web Push (VAPID). Le serveur vérifie les échéances toutes les 30 s et prévient tous les appareils abonnés, même appli fermée. Par défaut : 1 h avant l'échéance (modifiable par tâche).
 
 ## Déploiement avec Docker
@@ -20,7 +21,9 @@ docker compose up -d --build
 
 L'appli écoute sur le port 3000. Le premier compte est créé au premier démarrage à partir de `ADMIN_USER` / `ADMIN_PASSWORD` (8 caractères minimum). Ces variables sont ignorées ensuite : le mot de passe se change dans **Réglages**.
 
-Les données (base SQLite, clés VAPID générées automatiquement) sont dans le volume `taskman-data`. Pour sauvegarder : copier `/data/taskman.db` (ou le volume).
+Les données (base SQLite, clés VAPID générées automatiquement, pièces jointes dans `/data/attachments`) sont dans le volume `taskman-data`. Pour sauvegarder : copier tout le volume `/data` (la base seule ne contient pas les fichiers joints).
+
+Taille maximale d'une pièce jointe : 25 Mo par défaut, réglable avec `ATTACHMENT_MAX_MB`. Nginx Proxy Manager accepte jusqu'à 2 Go par requête par défaut ; si vous l'avez réduit (`client_max_body_size`), gardez-le au-dessus de cette limite. Seuls les images, PDF et fichiers texte s'affichent dans l'appli ; les autres types sont toujours téléchargés.
 
 ### Derrière Nginx Proxy Manager (obligatoire pour les notifications)
 

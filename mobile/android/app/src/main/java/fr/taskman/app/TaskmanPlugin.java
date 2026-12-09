@@ -1,6 +1,9 @@
 package fr.taskman.app;
 
 import android.Manifest;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -33,6 +36,23 @@ public class TaskmanPlugin extends Plugin {
         out.put("notifications", Notifications.allowed(getContext()));
         out.put("canInstall", Updates.canInstall(getContext()));
         call.resolve(out);
+    }
+
+    /** Opens a URL outside the app (attachments: PDF viewer, downloads), with the phone's default app. */
+    @PluginMethod
+    public void openExternal(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!url.matches("(?i)^https?://.*")) {
+            call.reject("Adresse invalide.");
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getActivity().startActivity(intent);
+            call.resolve();
+        } catch (ActivityNotFoundException e) {
+            call.reject("Aucune application ne peut ouvrir ce fichier.");
+        }
     }
 
     /** Checks that the address answers like a Taskman server, saves it and reloads the app on it. */

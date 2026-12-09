@@ -3,6 +3,9 @@ import helmet from 'helmet';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadUser, requireUser } from './auth.js';
+import os from 'node:os';
+import { attachmentStore } from './attachments.js';
+import { attachmentRoutes, publicFileRoutes } from './routes/attachments.js';
 import { appRoutes } from './routes/app.js';
 import { authRoutes } from './routes/auth.js';
 import { clientRoutes } from './routes/clients.js';
@@ -19,16 +22,21 @@ export function createApp(db, {
   trustProxy = 1,
   defaultReminderMinutes = 60,
   fetchImpl,
+  attachmentsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'taskman-files-')),
+  maxAttachmentBytes = 25 * 1024 * 1024,
 } = {}) {
+  const files = attachmentStore(db, { dir: attachmentsDir, maxBytes: maxAttachmentBytes });
   const app = express();
+  app.locals.attachments = files; // attachmentStore: saveBuffer() for features that create files server-side
   app.set('trust proxy', trustProxy);
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(express.json({ limit: '1mb' }));
   app.use(loadUser(db));
 
-  // Reject cross-site form posts: every mutating API call must be JSON.
+  // Reject cross-site form posts: every mutating API call must be JSON (file uploads carry X-Filename instead).
   app.use('/api', (req, res, next) => {
+    if (req.method === 'POST' && req.path === '/attachments' && req.headers['x-filename']) return next();
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['content-length'] !== '0'
       && req.headers['content-type'] && !req.is('application/json')) {
       return res.status(415).json({ error: 'Content-Type application/json attendu.' });
@@ -37,6 +45,8 @@ export function createApp(db, {
   });
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
+  app.use('/api/files', publicFileRoutes(db, files));
+  app.use('/api/attachments', requireUser, attachmentRoutes(db, files));
   app.use('/api/auth', authRoutes(db, { secureCookies }));
   app.use('/api/app', requireUser, appRoutes({ fetchImpl }));
   app.use('/api/clients', requireUser, clientRoutes(db));

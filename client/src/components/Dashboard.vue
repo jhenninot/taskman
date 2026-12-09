@@ -1,12 +1,13 @@
 <script setup>
 import {
-  Bell, CalendarClock, CalendarDays, ChevronRight, Clock, Inbox, PartyPopper, Sun, TriangleAlert,
+  Bell, CalendarClock, Paperclip, CalendarDays, ChevronRight, Clock, Inbox, PartyPopper, Sun, TriangleAlert,
 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { formatDue } from '../dates.js';
 import { filterByClient, groupByClient } from '../clients.js';
 import { stageColor, summarize } from '../dashboard.js';
 import TaskLink from './TaskLink.vue';
+import { fileDrag } from '../attachments.js';
 import { dropClass, vTaskDrag } from '../taskDrag.js';
 
 const props = defineProps({
@@ -95,7 +96,7 @@ const groups = computed(() => [
         <section>
           <h2>À traiter</h2>
           <ul v-if="toHandle.length" class="tasks">
-            <li v-for="t in shownTodo" :key="t.id" v-task-drag="t" class="task">
+            <li v-for="t in shownTodo" :key="t.id" v-task-drag="t" class="task" :class="{ 'file-hot': fileDrag.over === t.id }" :data-file-task="t.id">
               <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="emit('toggle', t)" />
               <button class="task-body" @click="emit('open', t)">
                 <span class="task-title">{{ t.title }}</span>
@@ -109,6 +110,7 @@ const groups = computed(() => [
                   </span>
                 </span>
               </button>
+              <span v-if="t.attachment_count" class="attach-count"><Paperclip :size="13" aria-hidden="true" />{{ t.attachment_count }}</span>
               <TaskLink :href="t.link" />
             </li>
           </ul>
@@ -162,7 +164,7 @@ const groups = computed(() => [
           <template v-if="typeof clientFilter !== 'number'">
           <h2 class="mt">Hors projet</h2>
           <ul v-if="s.inbox.length" class="tasks">
-            <li v-for="t in s.inbox.slice(0, INBOX_LIMIT)" :key="t.id" v-task-drag="t" class="task">
+            <li v-for="t in s.inbox.slice(0, INBOX_LIMIT)" :key="t.id" v-task-drag="t" class="task" :class="{ 'file-hot': fileDrag.over === t.id }" :data-file-task="t.id">
               <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="emit('toggle', t)" />
               <button class="task-body" @click="emit('open', t)">
                 <span class="task-title">{{ t.title }}</span>
@@ -173,6 +175,7 @@ const groups = computed(() => [
                   </span>
                 </span>
               </button>
+              <span v-if="t.attachment_count" class="attach-count"><Paperclip :size="13" aria-hidden="true" />{{ t.attachment_count }}</span>
               <TaskLink :href="t.link" />
             </li>
           </ul>
@@ -215,7 +218,7 @@ const groups = computed(() => [
       <section v-for="g in groups" :key="g.key" class="grp" :class="{ danger: g.key === 'late' }">
         <h3><component :is="g.icon" :size="16" aria-hidden="true" />{{ g.label }}<span class="badge">{{ g.tasks.length }}</span></h3>
         <ul class="tasks">
-          <li v-for="t in g.tasks" :key="t.id" v-task-drag="t" class="task">
+          <li v-for="t in g.tasks" :key="t.id" v-task-drag="t" class="task" :class="{ 'file-hot': fileDrag.over === t.id }" :data-file-task="t.id">
             <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="emit('toggle', t)" />
             <button class="task-body" @click="emit('open', t)">
               <span class="task-title">{{ t.title }}</span>
@@ -229,6 +232,7 @@ const groups = computed(() => [
                 </span>
               </span>
             </button>
+            <span v-if="t.attachment_count" class="attach-count"><Paperclip :size="13" aria-hidden="true" />{{ t.attachment_count }}</span>
             <TaskLink :href="t.link" />
           </li>
         </ul>

@@ -25,7 +25,8 @@ export function scheduleReminder(dueAt, reminderMinutes, now = new Date()) {
 export function taskRoutes(db, { defaultReminderMinutes }) {
   const router = Router();
   const stages = stageStore(db);
-  const get = db.prepare('SELECT * FROM tasks WHERE id = ? AND user_id = ?');
+  const COLS = '*, (SELECT COUNT(*) FROM task_attachments ta WHERE ta.task_id = tasks.id) AS attachment_count';
+  const get = db.prepare(`SELECT ${COLS} FROM tasks WHERE id = ? AND user_id = ?`);
 
   const serialize = (t) => t && { ...t, done: Boolean(t.done) };
 
@@ -64,7 +65,7 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
     });
     const limit = Number(req.query.limit);
     const rows = db.prepare(`
-      SELECT * FROM tasks WHERE ${where.join(' AND ')}
+      SELECT ${COLS} FROM tasks WHERE ${where.join(' AND ')}
       ORDER BY ${words.length ? 'done, updated_at DESC' : 'done, due_at IS NULL, due_at, created_at'}
       ${Number.isInteger(limit) && limit > 0 ? `LIMIT ${Math.min(limit, 200)}` : ''}`).all(params);
     res.json(rows.map(serialize));

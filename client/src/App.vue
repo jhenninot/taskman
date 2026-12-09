@@ -1,13 +1,15 @@
 <script setup>
 import {
   Bell, Building2, CalendarDays, ChevronDown, ChevronRight, CalendarRange, CircleCheck, Clock, Inbox, LayoutDashboard, LayoutGrid, List, ListTodo, Menu, PartyPopper, Pencil, Plus,
-  Settings, SquareKanban, Sun, Download, X,
+  Settings, SquareKanban, Sun, Download, X, Paperclip,
 } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
 import { api, setUnauthorizedHandler } from './api.js';
 import { dayDiff, formatDue } from './dates.js';
 import { syncPush } from './push.js';
 import { groupByClient } from './clients.js';
+import { fileDrag, installFileDrop } from './attachments.js';
+import AttachmentLibrary from './components/AttachmentLibrary.vue';
 import ClientsPanel from './components/ClientsPanel.vue';
 import Dashboard from './components/Dashboard.vue';
 import KanbanBoard from './components/KanbanBoard.vue';
@@ -33,6 +35,8 @@ const quickTitle = ref('');
 const editingTask = ref(null);
 const editingProject = ref(null);
 const showSettings = ref(false);
+const library = ref(null);
+const libraryVersion = ref(0);
 const menuOpen = ref(false);
 const toast = ref(''); // message shown at the bottom
 const toastAction = ref(null); // { label, run } for a button in the toast (Annuler)
@@ -155,12 +159,16 @@ onMounted(async () => {
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (document.querySelector('.move-sheet')) return; // the sheet closes itself first
+    if (document.querySelector('.move-sheet, .preview-backdrop, .picker-backdrop')) return; // they close themselves first
     if (editingTask.value) editingTask.value = null;
     else if (editingProject.value) editingProject.value = null;
     else if (showClients.value) showClients.value = false;
     else if (showSettings.value) showSettings.value = false;
     else menuOpen.value = false;
+  });
+  installFileDrop({
+    onTask: attachToTask,
+    onElsewhere: () => (view.value === 'attachments' ? (files) => library.value?.upload(files) : null),
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && user.value) guard(load);
@@ -218,6 +226,7 @@ const views = computed(() => [
   { key: 'inbox', label: 'Sans projet', icon: Inbox, count: open.value.filter((t) => !t.project_id).length },
   { key: 'all', label: 'Toutes', icon: ListTodo, count: open.value.length },
   { key: 'done', label: 'Terminées', icon: CircleCheck, count: null },
+  { key: 'attachments', label: 'Pièces jointes', icon: Paperclip, count: null },
 ]);
 
 const title = computed(() => {
@@ -354,11 +363,51 @@ async function saveTask(data) {
       Object.assign(tasks.value.find((t) => t.id === current.id), updated);
       if (back.project_id !== updated.project_id) announceMove(current.id, updated.project_id, back);
     } else {
-      tasks.value.push(await api.createTask(data));
+      const { attachments, ...body } = data;
+      const created = await api.createTask(body);
+      tasks.value.push(created);
+      if (attachments?.files.length || attachments?.linkIds.length) await sendPending(created, attachments);
     }
     editingTask.value = null;
     refreshProjects();
   });
+}
+
+/** New task saved with files waiting: upload them and link the library picks. */
+async function sendPending(task, { files, linkIds }) {
+  const local = tasks.value.find((t) => t.id === task.id) ?? task;
+  for (const id of linkIds) await api.linkAttachment(id, task.id).catch((e) => notify(e.message));
+  for (const f of files) await api.uploadAttachment(f, task.id).catch((e) => notify(`${f.name} : ${e.message}`));
+  local.attachment_count = (await api.attachments({ task_id: task.id }).catch(() => [])).length;
+  libraryVersion.value++;
+}
+
+/** Files dropped from the computer on a task row or card. */
+async function attachToTask(taskId, files) {
+  const task = tasks.value.find((t) => t.id === taskId);
+  if (!task || !files.length) return;
+  notify(`Envoi de ${files.length > 1 ? `${files.length} fichiers` : files[0].name}…`);
+  let ok = 0;
+  for (const f of files) {
+    try {
+      await api.uploadAttachment(f, taskId);
+      ok++;
+    } catch (e) {
+      notify(`${f.name} : ${e.message}`);
+      return;
+    }
+  }
+  task.attachment_count = (task.attachment_count ?? 0) + ok;
+  libraryVersion.value++;
+  notify(`${ok > 1 ? `${ok} fichiers joints` : 'Fichier joint'} à « ${task.title} »`);
+}
+
+function openFromLibrary(task) {
+  if (task) editingTask.value = task;
+}
+
+async function reloadTasks() {
+  tasks.value = await api.tasks().catch(() => tasks.value);
 }
 
 async function deleteTask() {
@@ -474,7 +523,7 @@ async function deleteProject() {
     </aside>
     <div class="scrim" @click="menuOpen = false"></div>
 
-    <main class="content" :class="{ wide: showKanban, dash: view === 'dashboard' }">
+    <main class="content" :class="{ wide: showKanban || view === 'attachments', dash: view === 'dashboard', 'files-dragging': fileDrag.active }">
       <header class="topbar">
         <button class="icon menu" aria-label="Menu" @click="menuOpen = !menuOpen"><Menu :size="22" /></button>
         <h1>{{ title }}<span v-if="currentProject?.client_id && clientById[currentProject.client_id]" class="h1-client"> · {{ clientById[currentProject.client_id].name }}</span></h1>
@@ -511,7 +560,7 @@ async function deleteProject() {
         <button class="icon" aria-label="Masquer" title="Masquer" @click="dismissAndroidOffer"><X :size="16" /></button>
       </div>
 
-      <form v-if="view !== 'done' && view !== 'dashboard'" class="quick-add" @submit.prevent="quickAdd">
+      <form v-if="!['done', 'dashboard', 'attachments'].includes(view)" class="quick-add" @submit.prevent="quickAdd">
         <input v-model="quickTitle" placeholder="Ajouter une tâche… (Entrée)" maxlength="500" />
       </form>
 
@@ -519,12 +568,19 @@ async function deleteProject() {
         v-if="view === 'dashboard'" v-model:client-filter="clientFilter" :mode="dashboardMode" :user="user" :projects="projects" :tasks="tasks"
         :clients="clients" :client-by-id="clientById" :project-by-id="projectById" @open="editingTask = $event" @toggle="toggle" @select="select" @new-project="editingProject = {}"
       />
+      <AttachmentLibrary
+        v-else-if="view === 'attachments'" ref="library" :tasks="tasks" :projects="projects" :clients="clients" :version="libraryVersion"
+        @open-task="openFromLibrary" @changed="reloadTasks" @error="notify"
+      />
       <KanbanBoard
         v-else-if="showKanban" :stages="currentProject.stages" :tasks="visible"
         @move="moveTask" @open="editingTask = $event"
       />
       <ul v-else class="tasks">
-        <li v-for="t in visible" :key="t.id" v-task-drag="t" class="task" :class="{ done: t.done }">
+        <li
+          v-for="t in visible" :key="t.id" v-task-drag="t" class="task" :class="{ done: t.done, 'file-hot': fileDrag.over === t.id }"
+          :data-file-task="t.id"
+        >
           <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="toggle(t)" />
           <button class="task-body" @click="editingTask = t">
             <span class="task-title">{{ t.title }}</span>
@@ -533,6 +589,7 @@ async function deleteProject() {
                 <Clock :size="14" aria-hidden="true" />{{ formatDue(t.due_at) }}
                 <Bell v-if="t.reminder_minutes !== null && !t.done" :size="14" aria-label="Rappel actif" />
               </span>
+              <span v-if="t.attachment_count" class="attach-count" :title="`${t.attachment_count} pièce(s) jointe(s)`"><Paperclip :size="13" aria-hidden="true" />{{ t.attachment_count }}</span>
               <span v-if="t.project_id && typeof view !== 'number'" class="project">
                 <i class="dot" :style="{ background: projectById[t.project_id]?.color }"></i>{{ projectById[t.project_id]?.name }}
               </span>
@@ -548,6 +605,7 @@ async function deleteProject() {
     <TaskEditor
       v-if="editingTask" :key="editingTask.id ?? 'new'" :task="editingTask" :projects="projects"
       :default-reminder="DEFAULT_REMINDER" @save="saveTask" @delete="deleteTask" @close="editingTask = null"
+      @attachments="editingTask.attachment_count = $event; libraryVersion++" @error="notify"
       :clients="clients"
     />
     <DragLayer :projects="projects" :project-by-id="projectById" />
