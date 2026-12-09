@@ -171,3 +171,29 @@ test('format helpers', () => {
   assert.throws(() => fromLocal('demain'));
   assert.equal(htmlToMarkdown(markdownToHtml('Un *test*')).trim(), 'Un _test_');
 });
+
+test('MCP: priority and importance on create, update, list and overview', async () => {
+  const { app, db } = setup();
+  const agent = await loggedIn(app, db);
+  const { body: { token } } = await agent.post('/api/tokens').send({ name: 'Claude' });
+  await withServer(app, async (base) => {
+    const call = (name, args) => callTool(base, token, name, args);
+    const { data: a } = await call('create_task', { title: 'Panne SSO', priority: 'urgent', importance: 'blocking' });
+    assert.equal(a.priority, 'urgent');
+    assert.equal(a.importance, 'blocking');
+    const { data: b } = await call('create_task', { title: 'Relire doc' });
+    assert.equal(b.priority, 'medium');
+    assert.equal(b.importance, 'none');
+    const { data: b2 } = await call('update_task', { task_id: b.id, priority: 'low', importance: 'minor' });
+    assert.equal(b2.priority, 'low');
+    assert.equal(b2.importance, 'minor');
+    const { data: list } = await call('list_tasks', { priority: ['urgent'] });
+    assert.deepEqual(list.tasks.map((t) => t.title), ['Panne SSO']);
+    const { data: sorted } = await call('list_tasks', { sort: 'priority' });
+    assert.deepEqual(sorted.tasks.map((t) => t.title), ['Panne SSO', 'Relire doc']);
+    const { data: overview } = await call('get_overview', {});
+    assert.deepEqual(overview.immediate.map((t) => t.title), ['Panne SSO']);
+    const { isError } = await call('create_task', { title: 'x', priority: 'max' });
+    assert.equal(isError, true);
+  });
+});

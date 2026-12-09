@@ -118,6 +118,8 @@ $('form-new').addEventListener('submit', async (e) => {
       notes: quoteToHtml($('notes').value),
       link: isWebUrl(page.url) ? page.url : '',
       project_id: $('project').value ? Number($('project').value) : null,
+      priority: $('priority').value,
+      importance: $('importance').value,
     };
     if (body.project_id && $('stage').value) body.stage_id = Number($('stage').value);
     if ($('due').value) {
@@ -177,11 +179,12 @@ function renderResults(tasks) {
     const text = document.createElement('div');
     const title = document.createElement('div');
     title.className = 't';
-    title.textContent = t.title;
+    title.textContent = `${{ urgent: '⇈ ', high: '⌃ ', low: '⌄ ' }[t.priority] ?? ''}${t.title}`;
     const meta = document.createElement('div');
     meta.className = 'm';
     meta.textContent = [
       project ? `${project.name}${stage ? ` › ${stage.name}` : ''}` : 'Sans projet',
+      { minor: 'mineure', major: 'majeure', blocking: 'bloquante' }[t.importance] ?? null,
       t.due_at ? `échéance ${dateFmt.format(new Date(t.due_at))}` : null,
       t.link ? 'a déjà un lien' : 'pas de lien',
     ].filter(Boolean).join(' · ');

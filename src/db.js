@@ -161,7 +161,16 @@ export const MIGRATIONS = [
     const max = db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM attachments').get().n;
     db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('attachment_last_id', ?)").run(String(max ? max + 1000 : 0));
   },
+  // v8: priority (low | medium | high | urgent = « Traitement immédiat ») and importance
+  // (none | minor | major | blocking). Existing tasks become medium / none.
+  `
+  ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'urgent'));
+  ALTER TABLE tasks ADD COLUMN importance TEXT NOT NULL DEFAULT 'none' CHECK (importance IN ('none', 'minor', 'major', 'blocking'));
+  `,
 ];
+
+export const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
+export const IMPORTANCES = ['none', 'minor', 'major', 'blocking'];
 
 export const DEFAULT_STAGES = [
   { name: 'Todo', kind: 'todo' },

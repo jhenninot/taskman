@@ -7,6 +7,7 @@ export const INSTRUCTIONS = `Taskman : gestionnaire de tâches personnel (projet
 - Pour une vue d'ensemble, commencer par get_overview ; list_projects donne les ids des projets et de leurs étapes.
 - Chaque projet a une étape « todo » en premier et « done » en dernier (fixes) ; une tâche dans l'étape done est terminée.
 - Les notes des tâches s'écrivent et se lisent en Markdown.
+- Chaque tâche a une priorité (low, medium par défaut, high, urgent = « Traitement immédiat ») et une importance (none par défaut, minor, major, blocking).
 - Avant de supprimer quoi que ce soit, confirmer avec l'utilisateur.`;
 
 const id = z.number().int().positive();
@@ -14,6 +15,10 @@ const nullableId = id.nullable();
 const date = z.string().nullable().describe('AAAA-MM-JJTHH:MM, heure de Paris ; null pour retirer');
 const reminder = z.number().int().min(0).max(43200).nullable()
   .describe('Minutes avant l\'échéance pour la notification (0 = à l\'échéance, null = aucun). Défaut : 60 si une échéance est donnée.');
+const priority = z.enum(['low', 'medium', 'high', 'urgent'])
+  .describe('Priorité : low = basse, medium = moyenne, high = haute, urgent = Traitement immédiat');
+const importance = z.enum(['none', 'minor', 'major', 'blocking'])
+  .describe('Importance : none = aucune, minor = mineure, major = majeure, blocking = bloquante');
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/).describe('Couleur #rrggbb');
 
 const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -64,6 +69,8 @@ export function buildServer(api, { now = () => new Date() } = {}) {
       project: project ? { id: project.id, name: project.name } : null,
       client: client ? { id: client.id, name: client.name } : null,
       stage: t.stage_id ? { id: t.stage_id, name: ctx.stageById.get(t.stage_id)?.name } : null,
+      priority: t.priority,
+      importance: t.importance,
       link: t.link || undefined,
       notes: full ? htmlToMarkdown(t.notes) : undefined,
       has_notes: full ? undefined : Boolean(t.notes),
@@ -89,12 +96,14 @@ export function buildServer(api, { now = () => new Date() } = {}) {
     stage_id: a.stage_id,
     due_at: fromLocal(a.due),
     reminder_minutes: a.reminder_minutes,
+    priority: a.priority,
+    importance: a.importance,
   });
 
   // ---------- Lecture ----------
   tool('get_overview', {
     title: 'Vue d\'ensemble',
-    description: 'Tâches ouvertes en retard, du jour et des 7 prochains jours, plus le nombre de tâches sans échéance. Point de départ pour « qu\'est-ce que j\'ai à faire ? ».',
+    description: 'Tâches ouvertes en « Traitement immédiat » (immediate, quelle que soit l\'échéance), en retard, du jour et des 7 prochains jours, plus le nombre de tâches sans échéance. Point de départ pour « qu\'est-ce que j\'ai à faire ? ».',
     inputSchema: { client_id: id.optional().describe('Limiter aux projets de ce client') },
     annotations: READ,
   }, async ({ client_id }) => {
@@ -115,6 +124,7 @@ export function buildServer(api, { now = () => new Date() } = {}) {
     }
     return {
       now: toLocal(n.toISOString()),
+      immediate: mine.filter((t) => t.priority === 'urgent').map((t) => describeTask(t, ctx)),
       overdue: groups.overdue.map((t) => describeTask(t, ctx)),
       today: groups.today.map((t) => describeTask(t, ctx)),
       next_7_days: groups.next_7_days.map((t) => describeTask(t, ctx)),
@@ -134,6 +144,9 @@ export function buildServer(api, { now = () => new Date() } = {}) {
       due_before: z.string().optional().describe('Échéance au plus tard (AAAA-MM-JJ ou AAAA-MM-JJTHH:MM, inclus)'),
       due_after: z.string().optional().describe('Échéance au plus tôt (AAAA-MM-JJ ou AAAA-MM-JJTHH:MM, inclus)'),
       search: z.string().optional().describe('Texte cherché dans le titre, les notes et le lien'),
+      priority: z.array(priority).optional().describe('Garder ces priorités, par ex. ["urgent", "high"]'),
+      importance: z.array(importance).optional().describe('Garder ces importances, par ex. ["blocking"]'),
+      sort: z.enum(['due', 'priority']).default('due').describe('due : par échéance ; priority : Traitement immédiat d\'abord, puis échéance'),
       limit: z.number().int().min(1).max(500).default(100),
     },
     annotations: READ,
@@ -142,6 +155,9 @@ export function buildServer(api, { now = () => new Date() } = {}) {
     if (a.status === 'open') q.set('done', '0');
     if (a.status === 'done') q.set('done', '1');
     if (a.project_id !== undefined) q.set('project_id', String(a.project_id));
+    if (a.priority?.length) q.set('priority', a.priority.join(','));
+    if (a.importance?.length) q.set('importance', a.importance.join(','));
+    if (a.sort === 'priority') q.set('sort', 'priority');
     const [ctx, tasks] = await Promise.all([context(), api('GET', `/tasks?${q}`)]);
     const endOf = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? fromLocal(`${v}T23:59`) : fromLocal(v));
     const startOf = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? fromLocal(`${v}T00:00`) : fromLocal(v));
@@ -198,6 +214,8 @@ export function buildServer(api, { now = () => new Date() } = {}) {
       reminder_minutes: reminder.optional(),
       notes: z.string().max(50_000).optional().describe('Markdown'),
       link: z.string().max(2000).optional().describe('Adresse http(s), par ex. un ticket Jira'),
+      priority: priority.optional().describe('Par défaut medium'),
+      importance: importance.optional().describe('Par défaut none'),
     },
     annotations: WRITE,
   }, async (a) => {
@@ -207,7 +225,7 @@ export function buildServer(api, { now = () => new Date() } = {}) {
 
   tool('update_task', {
     title: 'Modifier une tâche',
-    description: 'Modifie seulement les champs fournis : titre, notes (remplacées entièrement), lien, échéance, rappel, projet, étape (déplacement Kanban), terminée ou non.',
+    description: 'Modifie seulement les champs fournis : titre, notes (remplacées entièrement), lien, priorité, importance, échéance, rappel, projet, étape (déplacement Kanban), terminée ou non.',
     inputSchema: {
       task_id: id,
       title: z.string().min(1).max(500).optional(),
@@ -217,6 +235,8 @@ export function buildServer(api, { now = () => new Date() } = {}) {
       reminder_minutes: reminder.optional(),
       notes: z.string().max(50_000).nullable().optional().describe('Markdown ; remplace les notes existantes'),
       link: z.string().max(2000).nullable().optional(),
+      priority: priority.optional(),
+      importance: importance.optional(),
       done: z.boolean().optional(),
     },
     annotations: WRITE,

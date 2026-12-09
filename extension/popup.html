@@ -31,6 +31,24 @@
 
     <form id="form-new">
       <label>Titre <input id="title" required maxlength="500" /></label>
+      <div class="two">
+        <label>Priorité
+          <select id="priority">
+            <option value="low">⌄ Basse</option>
+            <option value="medium" selected>＝ Moyenne</option>
+            <option value="high">⌃ Haute</option>
+            <option value="urgent">⇈ Traitement immédiat</option>
+          </select>
+        </label>
+        <label>Importance
+          <select id="importance">
+            <option value="none" selected>Aucune</option>
+            <option value="minor">Mineure</option>
+            <option value="major">Majeure</option>
+            <option value="blocking">Bloquante</option>
+          </select>
+        </label>
+      </div>
       <label>Notes <textarea id="notes" placeholder="Texte sélectionné, remarque…"></textarea></label>
       <div class="two">
         <label>Projet <select id="project"></select></label>

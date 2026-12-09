@@ -1,5 +1,8 @@
 <script setup>
+import PriorityIcon from './PriorityIcon.vue';
+import ImportanceBadge from './ImportanceBadge.vue';
 import { Bell, Clock, Paperclip } from 'lucide-vue-next';
+import { isUrgent } from '../priority.js';
 import { fileDrag } from '../attachments.js';
 import Sortable from 'sortablejs';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -113,11 +116,12 @@ onBeforeUnmount(() => { stopFollowing(); sortables.forEach((s) => s.destroy()); 
       </header>
       <ul :ref="(el) => { lists[s.id] = el; }" class="cards" :data-stage="s.id">
         <li
-          v-for="t in byStage[s.id]" :key="t.id" class="kcard" :class="{ done: t.done, 'file-hot': fileDrag.over === t.id }" :data-id="t.id" :data-file-task="t.id"
+          v-for="t in byStage[s.id]" :key="t.id" class="kcard" :class="{ done: t.done, urgent: isUrgent(t), 'file-hot': fileDrag.over === t.id }" :data-id="t.id" :data-file-task="t.id"
           tabindex="0" @click="emit('open', t)" @keydown.enter="emit('open', t)"
         >
-          <span class="task-title">{{ t.title }}</span>
-          <span v-if="t.due_at || t.notes || t.link || t.attachment_count" class="meta">
+          <span class="task-title"><PriorityIcon :task="t" />{{ t.title }}</span>
+          <span v-if="t.due_at || t.notes || t.link || t.attachment_count || t.importance !== 'none'" class="meta">
+            <ImportanceBadge :task="t" />
             <TaskLink :href="t.link" />
             <span v-if="t.attachment_count" class="attach-count" :title="`${t.attachment_count} pièce(s) jointe(s)`"><Paperclip :size="13" aria-hidden="true" />{{ t.attachment_count }}</span>
             <span v-if="t.due_at" class="due" :class="{ late: overdue(t) }">

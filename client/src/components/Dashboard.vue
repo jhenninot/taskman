@@ -1,6 +1,8 @@
 <script setup>
+import PriorityIcon from './PriorityIcon.vue';
+import ImportanceBadge from './ImportanceBadge.vue';
 import {
-  Bell, CalendarClock, Paperclip, CalendarDays, ChevronRight, Clock, Inbox, PartyPopper, Sun, TriangleAlert,
+  Bell, CalendarClock, ChevronsUp, Paperclip, CalendarDays, ChevronRight, Clock, Inbox, PartyPopper, Sun, TriangleAlert,
 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { formatDue } from '../dates.js';
@@ -9,6 +11,7 @@ import { stageColor, summarize } from '../dashboard.js';
 import TaskLink from './TaskLink.vue';
 import { fileDrag } from '../attachments.js';
 import { dropClass, vTaskDrag } from '../taskDrag.js';
+import { isUrgent } from '../priority.js';
 
 const props = defineProps({
   mode: { type: String, required: true }, // 'cards' | 'agenda'
@@ -45,7 +48,14 @@ const clientOf = (t) => props.clientById[props.projectById[t.project_id]?.client
 const today = computed(() => new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()));
 
 // Cards view
-const toHandle = computed(() => [...s.value.buckets.late, ...s.value.buckets.today, ...s.value.buckets.week]);
+// « Traitement immédiat » first (even without a due date), then late, today and the next 7 days.
+const toHandle = computed(() => {
+  const dated = [...s.value.buckets.late, ...s.value.buckets.today, ...s.value.buckets.week];
+  const urgent = filtered.value.tasks.filter(isUrgent)
+    .sort((a, b) => (a.due_at ? 0 : 1) - (b.due_at ? 0 : 1) || (a.due_at ?? '').localeCompare(b.due_at ?? ''));
+  return [...urgent, ...dated.filter((t) => !isUrgent(t))];
+});
+const urgentCount = computed(() => filtered.value.tasks.filter(isUrgent).length);
 const showAllTodo = ref(false);
 const shownTodo = computed(() => (showAllTodo.value ? toHandle.value : toHandle.value.slice(0, TODO_LIMIT)));
 const kpis = computed(() => [
@@ -95,13 +105,15 @@ const groups = computed(() => [
       <div class="dash-cols">
         <section>
           <h2>À traiter</h2>
+          <p v-if="urgentCount" class="urgent-count"><ChevronsUp :size="16" :stroke-width="2.5" aria-hidden="true" />{{ urgentCount }} en traitement immédiat</p>
           <ul v-if="toHandle.length" class="tasks">
-            <li v-for="t in shownTodo" :key="t.id" v-task-drag="t" class="task" :class="{ 'file-hot': fileDrag.over === t.id }" :data-file-task="t.id">
+            <li v-for="t in shownTodo" :key="t.id" v-task-drag="t" class="task" :class="{ urgent: isUrgent(t), 'file-hot': fileDrag.over === t.id }" :data-file-task="t.id">
               <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="emit('toggle', t)" />
               <button class="task-body" @click="emit('open', t)">
-                <span class="task-title">{{ t.title }}</span>
+                <span class="task-title"><PriorityIcon :task="t" />{{ t.title }}</span>
                 <span class="meta">
-                  <span class="due" :class="{ late: new Date(t.due_at) < new Date() }">
+                  <ImportanceBadge :task="t" />
+                  <span v-if="t.due_at" class="due" :class="{ late: new Date(t.due_at) < new Date() }">
                     <Clock :size="14" aria-hidden="true" />{{ formatDue(t.due_at) }}
                     <Bell v-if="t.reminder_minutes !== null" :size="14" aria-label="Rappel actif" />
                   </span>
@@ -164,12 +176,13 @@ const groups = computed(() => [
           <template v-if="typeof clientFilter !== 'number'">
           <h2 class="mt">Hors projet</h2>
           <ul v-if="s.inbox.length" class="tasks">
-            <li v-for="t in s.inbox.slice(0, INBOX_LIMIT)" :key="t.id" v-task-drag="t" class="task" :class="{ 'file-hot': fileDrag.over === t.id }" :data-file-task="t.id">
+            <li v-for="t in s.inbox.slice(0, INBOX_LIMIT)" :key="t.id" v-task-drag="t" class="task" :class="{ urgent: isUrgent(t), 'file-hot': fileDrag.over === t.id }" :data-file-task="t.id">
               <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="emit('toggle', t)" />
               <button class="task-body" @click="emit('open', t)">
-                <span class="task-title">{{ t.title }}</span>
-                <span v-if="t.due_at" class="meta">
-                  <span class="due" :class="{ late: new Date(t.due_at) < new Date() }">
+                <span class="task-title"><PriorityIcon :task="t" />{{ t.title }}</span>
+                <span v-if="t.due_at || t.importance !== 'none'" class="meta">
+                  <ImportanceBadge :task="t" />
+                  <span v-if="t.due_at" class="due" :class="{ late: new Date(t.due_at) < new Date() }">
                     <Clock :size="14" aria-hidden="true" />{{ formatDue(t.due_at) }}
                     <Bell v-if="t.reminder_minutes !== null" :size="14" aria-label="Rappel actif" />
                   </span>
@@ -218,11 +231,12 @@ const groups = computed(() => [
       <section v-for="g in groups" :key="g.key" class="grp" :class="{ danger: g.key === 'late' }">
         <h3><component :is="g.icon" :size="16" aria-hidden="true" />{{ g.label }}<span class="badge">{{ g.tasks.length }}</span></h3>
         <ul class="tasks">
-          <li v-for="t in g.tasks" :key="t.id" v-task-drag="t" class="task" :class="{ 'file-hot': fileDrag.over === t.id }" :data-file-task="t.id">
+          <li v-for="t in g.tasks" :key="t.id" v-task-drag="t" class="task" :class="{ urgent: isUrgent(t), 'file-hot': fileDrag.over === t.id }" :data-file-task="t.id">
             <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="emit('toggle', t)" />
             <button class="task-body" @click="emit('open', t)">
-              <span class="task-title">{{ t.title }}</span>
-              <span v-if="t.due_at || t.project_id" class="meta">
+              <span class="task-title"><PriorityIcon :task="t" />{{ t.title }}</span>
+              <span v-if="t.due_at || t.project_id || t.importance !== 'none'" class="meta">
+                <ImportanceBadge :task="t" />
                 <span v-if="t.due_at" class="due" :class="{ late: g.key === 'late' }">
                   <Clock :size="14" aria-hidden="true" />{{ formatDue(t.due_at) }}
                   <Bell v-if="t.reminder_minutes !== null" :size="14" aria-label="Rappel actif" />

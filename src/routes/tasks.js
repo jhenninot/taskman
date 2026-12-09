@@ -5,6 +5,22 @@ import {
 import { appendLinkToNotes, escapeHtml, sanitizeNotes } from '../richtext.js';
 import { stageStore } from '../stages.js';
 import { assertProjectOwned } from './projects.js';
+import { IMPORTANCES, PRIORITIES } from '../db.js';
+
+/** « priority » / « importance » from a body: undefined when absent, 400 when not a known value. */
+function optionalChoice(body, key, values) {
+  if (!(key in body)) return undefined;
+  if (!values.includes(body[key])) throw badRequest(`« ${key} » doit valoir ${values.join(', ')}.`);
+  return body[key];
+}
+/** A query filter « a,b »: the known values listed, or null when absent. */
+function choiceFilter(value, values) {
+  if (typeof value !== 'string' || !value) return null;
+  const list = value.split(',').filter((v) => values.includes(v));
+  if (!list.length) throw badRequest(`Valeur inconnue : ${value}.`);
+  return list;
+}
+const PRIORITY_RANK = "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END";
 
 /**
  * Computes when the reminder fires. Returns { remind_at, reminded_at }.
@@ -64,6 +80,13 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
       where.push('done = @done');
       params.done = Number(req.query.done);
     }
+    for (const [key, values] of [['priority', PRIORITIES], ['importance', IMPORTANCES]]) {
+      const list = choiceFilter(req.query[key], values);
+      if (list) {
+        where.push(`${key} IN (${list.map((_, i) => `@${key}${i}`).join(', ')})`);
+        list.forEach((v, i) => { params[`${key}${i}`] = v; });
+      }
+    }
     // Free-text search (browser extension): every word must appear in the title, notes or link.
     const words = typeof req.query.q === 'string' ? req.query.q.trim().split(/\s+/).filter(Boolean).slice(0, 8) : [];
     words.forEach((w, i) => {
@@ -73,7 +96,9 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
     const limit = Number(req.query.limit);
     const rows = db.prepare(`
       SELECT ${COLS} FROM tasks WHERE ${where.join(' AND ')}
-      ORDER BY ${words.length ? 'done, updated_at DESC' : 'done, due_at IS NULL, due_at, created_at'}
+      ORDER BY ${words.length ? 'done, updated_at DESC'
+    : req.query.sort === 'priority' ? `done, ${PRIORITY_RANK}, due_at IS NULL, due_at, created_at`
+      : 'done, due_at IS NULL, due_at, created_at'}
       ${Number.isInteger(limit) && limit > 0 ? `LIMIT ${Math.min(limit, 200)}` : ''}`).all(params);
     res.json(rows.map(serialize));
   });
@@ -97,11 +122,14 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
       stage = body.stage_id != null ? findStage(projectId, body.stage_id) : stages.todo(projectId);
     } else if (body.stage_id != null) throw badRequest('Une tâche sans projet n\'a pas d\'étape.');
     const done = stage?.kind === 'done' ? 1 : 0;
+    const priority = optionalChoice(body, 'priority', PRIORITIES) ?? 'medium';
+    const importance = optionalChoice(body, 'importance', IMPORTANCES) ?? 'none';
     const info = db.prepare(`
       INSERT INTO tasks (user_id, project_id, title, notes, link, due_at, reminder_minutes, remind_at, reminded_at,
-        stage_id, position, done, done_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(req.user.id, projectId, title, notes, link, dueAt, reminder, remind_at,
-      reminded_at, stage?.id ?? null, stage ? stages.nextTaskPosition(stage.id) : 0, done, done ? new Date().toISOString() : null);
+        stage_id, position, done, done_at, priority, importance)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(req.user.id, projectId, title, notes, link, dueAt, reminder, remind_at,
+      reminded_at, stage?.id ?? null, stage ? stages.nextTaskPosition(stage.id) : 0, done, done ? new Date().toISOString() : null,
+      priority, importance);
     linkNoteImages(info.lastInsertRowid, req.user.id, notes);
     res.status(201).json(serialize(get.get(info.lastInsertRowid, req.user.id)));
   });
@@ -115,6 +143,8 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
     if (notes !== undefined) next.notes = sanitizeNotes(notes);
     const link = optionalLink(body, 'link');
     if (link !== undefined) next.link = link;
+    next.priority = optionalChoice(body, 'priority', PRIORITIES) ?? task.priority;
+    next.importance = optionalChoice(body, 'importance', IMPORTANCES) ?? task.importance;
     if ('project_id' in body) next.project_id = assertProjectOwned(db, body.project_id, req.user.id);
     const dueAt = optionalDate(body, 'due_at');
     if (dueAt !== undefined) next.due_at = dueAt;
@@ -155,7 +185,8 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
     db.prepare(`
       UPDATE tasks SET title = @title, notes = @notes, link = @link, project_id = @project_id, due_at = @due_at,
         reminder_minutes = @reminder_minutes, remind_at = @remind_at, reminded_at = @reminded_at,
-        done = @done, done_at = @done_at, stage_id = @stage_id, position = @position, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        done = @done, done_at = @done_at, stage_id = @stage_id, position = @position,
+        priority = @priority, importance = @importance, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
       WHERE id = @id`).run(next);
     if (notes !== undefined) linkNoteImages(task.id, req.user.id, next.notes);
     res.json(serialize(get.get(task.id, req.user.id)));

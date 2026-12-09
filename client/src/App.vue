@@ -1,4 +1,6 @@
 <script setup>
+import PriorityIcon from './components/PriorityIcon.vue';
+import ImportanceBadge from './components/ImportanceBadge.vue';
 import {
   Bell, Building2, CalendarDays, ChevronDown, ChevronRight, CalendarRange, CircleCheck, Clock, Inbox, LayoutDashboard, LayoutGrid, List, ListTodo, Menu, PartyPopper, Pencil, Plus,
   Settings, SquareKanban, Sun, Download, X, Paperclip, MailPlus,
@@ -23,6 +25,8 @@ import TaskLink from './components/TaskLink.vue';
 import DragLayer from './components/DragLayer.vue';
 import { drag, dropClass, onTaskDrop, vTaskDrag } from './taskDrag.js';
 import { notesPreview } from './links.js';
+import { byPriority, isUrgent, matchesFilter } from './priority.js';
+import { IMPORTANCES, PRIORITIES } from './priorityUi.js';
 import { ANDROID_APK_URL, isAndroidBrowser, isNative, nativeCall, nativeSync, sharedTaskDraft } from './native.js';
 
 const DEFAULT_REMINDER = 60;
@@ -46,6 +50,11 @@ let pendingTaskId = null;
 let pendingDraft = null; // new task to open after loading: from the widget "+" or Android "Partager"
 const appUpdate = ref(null); // Android app: newer release found on GitHub
 const settingsSection = ref('');
+// List sort (« due » or « priority ») and priority / importance filter, remembered on this device.
+const LIST_KEY = 'taskman.listTools';
+const listTools = ref({ sort: 'due', priority: '', importance: '', ...JSON.parse(localStorage.getItem(LIST_KEY) ?? '{}') });
+watch(listTools, (v) => localStorage.setItem(LIST_KEY, JSON.stringify(v)), { deep: true });
+const filtering = computed(() => Boolean(listTools.value.priority || listTools.value.importance));
 const projectMode = ref(localStorage.getItem('taskman.projectMode') === 'list' ? 'list' : 'kanban');
 watch(projectMode, (m) => localStorage.setItem('taskman.projectMode', m));
 const dashboardMode = ref(localStorage.getItem('taskman.dashboardMode') === 'agenda' ? 'agenda' : 'cards');
@@ -249,6 +258,10 @@ const title = computed(() => {
 });
 
 const visible = computed(() => {
+  const rows = viewTasks.value.filter((t) => matchesFilter(t, listTools.value));
+  return listTools.value.sort === 'priority' && view.value !== 'done' && !showKanban.value ? [...rows].sort(byPriority) : rows;
+});
+const viewTasks = computed(() => {
   const v = view.value;
   if (typeof v === 'number') return tasks.value.filter((t) => t.project_id === v);
   switch (v) {
@@ -604,6 +617,22 @@ async function deleteProject() {
         <input v-model="quickTitle" placeholder="Ajouter une tâche… (Entrée)" maxlength="500" />
       </form>
 
+      <div v-if="!['dashboard', 'attachments'].includes(view)" class="list-tools">
+        <div v-if="view !== 'done' && !showKanban" class="segmented" role="group" aria-label="Trier par">
+          <button type="button" :aria-pressed="listTools.sort === 'due'" @click="listTools.sort = 'due'">Échéance</button>
+          <button type="button" :aria-pressed="listTools.sort === 'priority'" @click="listTools.sort = 'priority'">Priorité</button>
+        </div>
+        <select v-model="listTools.priority" :class="{ active: listTools.priority }" aria-label="Filtrer par priorité">
+          <option value="">Toutes priorités</option>
+          <option v-for="p in PRIORITIES" :key="p.key" :value="p.key">{{ p.label }}</option>
+        </select>
+        <select v-model="listTools.importance" :class="{ active: listTools.importance }" aria-label="Filtrer par importance">
+          <option value="">Toutes importances</option>
+          <option v-for="i in IMPORTANCES" :key="i.key" :value="i.key">{{ i.key === 'none' ? 'Sans importance' : i.label }}</option>
+        </select>
+        <button v-if="filtering" type="button" class="link" @click="listTools.priority = ''; listTools.importance = ''">Effacer les filtres</button>
+      </div>
+
       <Dashboard
         v-if="view === 'dashboard'" v-model:client-filter="clientFilter" :mode="dashboardMode" :user="user" :projects="projects" :tasks="tasks"
         :clients="clients" :client-by-id="clientById" :project-by-id="projectById" @open="editingTask = $event" @toggle="toggle" @select="select" @new-project="editingProject = {}"
@@ -618,13 +647,14 @@ async function deleteProject() {
       />
       <ul v-else class="tasks">
         <li
-          v-for="t in visible" :key="t.id" v-task-drag="t" class="task" :class="{ done: t.done, 'file-hot': fileDrag.over === t.id }"
+          v-for="t in visible" :key="t.id" v-task-drag="t" class="task" :class="{ done: t.done, urgent: isUrgent(t), 'file-hot': fileDrag.over === t.id }"
           :data-file-task="t.id"
         >
           <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="toggle(t)" />
           <button class="task-body" @click="editingTask = t">
-            <span class="task-title">{{ t.title }}</span>
+            <span class="task-title"><PriorityIcon :task="t" />{{ t.title }}</span>
             <span class="meta">
+              <ImportanceBadge :task="t" />
               <span v-if="t.due_at" class="due" :class="{ late: !t.done && overdue(t) }">
                 <Clock :size="14" aria-hidden="true" />{{ formatDue(t.due_at) }}
                 <Bell v-if="t.reminder_minutes !== null && !t.done" :size="14" aria-label="Rappel actif" />
@@ -638,7 +668,7 @@ async function deleteProject() {
           </button>
           <TaskLink :href="t.link" />
         </li>
-        <li v-if="!visible.length" class="empty"><PartyPopper :size="36" aria-hidden="true" /><span>Rien ici</span></li>
+        <li v-if="!visible.length" class="empty"><PartyPopper :size="36" aria-hidden="true" /><span>{{ filtering && viewTasks.length ? 'Aucune tâche pour ces filtres' : 'Rien ici' }}</span></li>
       </ul>
     </main>
 

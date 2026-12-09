@@ -8,6 +8,8 @@ import MoveSheet from './MoveSheet.vue';
 import RichTextEditor from './RichTextEditor.vue';
 import TaskAttachments from './TaskAttachments.vue';
 import { filesFromEvent, hasFiles } from '../attachments.js';
+import { IMPORTANCES, PRIORITIES } from '../priorityUi.js';
+import CriteriaPill from './CriteriaPill.vue';
 
 const props = defineProps({
   task: { type: Object, required: true },
@@ -81,6 +83,8 @@ const form = reactive({
   reminder_minutes: props.task.id ? props.task.reminder_minutes : props.defaultReminder,
   done: props.task.done ?? false,
   stage_id: props.task.stage_id ?? null,
+  priority: props.task.priority ?? 'medium',
+  importance: props.task.importance ?? 'none',
 });
 // The stage can be picked only within the task's current project; a new project starts in Todo.
 const stages = computed(() => (props.task.id && form.project_id === props.task.project_id
@@ -129,6 +133,8 @@ function save() {
     due_at,
     reminder_minutes: due_at ? form.reminder_minutes : null,
     done: form.done,
+    priority: form.priority,
+    importance: form.importance,
   };
   if (stages.value.length && form.stage_id !== props.task.stage_id
     && form.done === (stages.value.find((s) => s.id === form.stage_id)?.kind === 'done')) {
@@ -142,12 +148,16 @@ function save() {
 <template>
   <div class="backdrop" @click.self="emit('close')">
     <form
-      ref="dialog" class="dialog task-dialog" :class="{ dropping, full, sized: Boolean(size) && !full }" :style="[dialogStyle, notesMax && (full || size) ? { '--notes-max': `${notesMax}px` } : {}]"
+      ref="dialog" class="dialog task-dialog" :class="{ dropping, full, urgent: form.priority === 'urgent', sized: Boolean(size) && !full }" :style="[dialogStyle, notesMax && (full || size) ? { '--notes-max': `${notesMax}px` } : {}]"
       data-file-zone @submit.prevent="save"
       @dragover="hasFiles($event) && (dropping = true)" @dragleave.self="dropping = false" @drop.prevent="onDrop"
     >
       <div class="dialog-head">
         <h2>{{ isNew ? 'Nouvelle tâche' : 'Modifier la tâche' }}</h2>
+        <span class="crit-pills">
+          <CriteriaPill v-model="form.priority" :options="PRIORITIES" title="Priorité" />
+          <CriteriaPill v-model="form.importance" :options="IMPORTANCES" title="Importance" empty-key="none" />
+        </span>
         <span class="spacer"></span>
         <button v-if="canResize && (size || full)" type="button" class="icon" title="Taille par défaut" aria-label="Taille par défaut" @click="resetSize">
           <RotateCcw :size="16" />
