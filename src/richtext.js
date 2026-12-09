@@ -2,11 +2,16 @@ import sanitizeHtml from 'sanitize-html';
 
 // What the notes editor can produce. Anything else (scripts, styles, event handlers,
 // javascript: URLs...) is stripped before it reaches the database.
+// Pictures in notes: only the user's own attachments (images kept from an email body).
+export const NOTE_IMAGE_SRC = /^\/api\/attachments\/\d+\/file$/;
+const dimension = (v) => (/^\d{1,4}$/.test(String(v ?? '')) ? String(v) : undefined);
+
 const OPTIONS = {
   allowedTags: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'code', 'pre', 'blockquote',
-    'h2', 'h3', 'ul', 'ol', 'li', 'a', 'hr'],
+    'h2', 'h3', 'ul', 'ol', 'li', 'a', 'hr', 'img'],
   // target/rel are set by transformTags below, whatever the input said.
-  allowedAttributes: { a: ['href', 'target', 'rel'] },
+  allowedAttributes: { a: ['href', 'target', 'rel'], img: ['src', 'alt', 'width', 'height'] },
+  exclusiveFilter: (frame) => frame.tag === 'img' && !NOTE_IMAGE_SRC.test(frame.attribs.src ?? ''),
   allowedSchemes: ['http', 'https', 'mailto'],
   allowProtocolRelative: false,
   transformTags: {
@@ -15,6 +20,12 @@ const OPTIONS = {
     a: (tagName, attribs) => ({
       tagName,
       attribs: { href: attribs.href, target: '_blank', rel: 'noopener noreferrer nofollow' },
+    }),
+    img: (tagName, attribs) => ({
+      tagName,
+      attribs: Object.fromEntries(Object.entries({
+        src: attribs.src, alt: attribs.alt ?? '', width: dimension(attribs.width), height: dimension(attribs.height),
+      }).filter(([, v]) => v !== undefined)),
     }),
   },
 };

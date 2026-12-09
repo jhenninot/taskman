@@ -407,12 +407,12 @@ function takeEmails(files, mode, task = null) {
   emailQueue.value.push(...emails.map((file) => ({ id: ++emailSeq, file, mode, task })));
   return files.filter((f) => !isEmailFile(f));
 }
-function emailDone(kind, { task, count, skipped }) {
+function emailDone(kind, { task, count, images, skipped }) {
   emailQueue.value.shift();
   if (kind === 'created') tasks.value.push(task);
   const local = tasks.value.find((t) => t.id === task.id);
-  if (local) local.attachment_count = (local.attachment_count ?? 0) + count;
-  if (count) libraryVersion.value++;
+  if (local) local.attachment_count = (local.attachment_count ?? 0) + count + images;
+  if (count || images) libraryVersion.value++;
   refreshProjects();
   const what = kind === 'created' ? `Tâche « ${task.title} » créée` : `Email joint à « ${task.title} »`;
   const files = kind === 'created' && count ? ` avec ${count > 1 ? `${count} pièces jointes` : '1 pièce jointe'}` : '';

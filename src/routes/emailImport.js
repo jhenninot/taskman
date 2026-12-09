@@ -17,8 +17,24 @@ export function emailImportRoutes(db, store, { now = () => Date.now() } = {}) {
   const router = Router();
   const pending = new Map(); // token → { userId, mail, raw, name, expires }
 
+  const isLinked = db.prepare('SELECT 1 FROM task_attachments WHERE attachment_id = ?');
+  const linkStmt = db.prepare('INSERT OR IGNORE INTO task_attachments (task_id, attachment_id) VALUES (?, ?)');
+  const getAttachment = db.prepare('SELECT * FROM attachments WHERE id = ? AND user_id = ?');
+
+  /** Body pictures saved for the notes preview but not kept on any task are deleted. */
+  const forget = (token) => {
+    const p = pending.get(token);
+    pending.delete(token);
+    for (const id of Object.values(p?.bodyImages ?? {})) {
+      const a = getAttachment.get(id, p.userId);
+      if (a && !isLinked.get(id)) {
+        db.prepare('DELETE FROM attachments WHERE id = ?').run(id);
+        store.remove(a);
+      }
+    }
+  };
   const purge = () => {
-    for (const [token, p] of pending) if (p.expires < now()) pending.delete(token);
+    for (const [token, p] of pending) if (p.expires < now()) forget(token);
   };
 
   router.post('/', express.raw({ type: () => true, limit: store.maxBytes }), async (req, res) => {
@@ -36,9 +52,22 @@ export function emailImportRoutes(db, store, { now = () => Date.now() } = {}) {
     }
     purge();
     const mine = [...pending.entries()].filter(([, p]) => p.userId === req.user.id);
-    if (mine.length >= MAX_PENDING_PER_USER) pending.delete(mine[0][0]);
+    if (mine.length >= MAX_PENDING_PER_USER) forget(mine[0][0]);
+    // Pictures shown in the body are saved now, so the notes can show them (index → attachment id).
+    const bodyImages = {};
+    const imageUrls = {};
+    for (const a of mail.attachments) {
+      if (!a.inBody || !/^image\/(png|jpe?g|gif|webp|bmp)$/i.test(a.contentType || `image/${a.filename.split('.').pop()}`)) continue;
+      try {
+        const id = await store.saveBuffer({ userId: req.user.id, buffer: a.content, name: a.filename, mime: a.contentType });
+        bodyImages[a.index] = id;
+        imageUrls[a.cid] = `/api/attachments/${id}/file`;
+      } catch (err) {
+        if (!err.status || err.status >= 500) throw err;
+      }
+    }
     const token = crypto.randomUUID();
-    pending.set(token, { userId: req.user.id, mail, raw, name, expires: now() + TTL_MS });
+    pending.set(token, { userId: req.user.id, mail, raw, name, bodyImages, expires: now() + TTL_MS });
     res.status(201).json({
       token,
       format: mail.format,
@@ -48,10 +77,10 @@ export function emailImportRoutes(db, store, { now = () => Date.now() } = {}) {
       cc: mail.cc,
       date: mail.date?.toISOString() ?? null,
       title: (mail.subject || 'Email sans objet').slice(0, 200),
-      notes: notesFromEmail(mail),
+      notes: notesFromEmail(mail, imageUrls),
       original: { name: originalFilename(mail, name), size: raw.length },
       attachments: mail.attachments.map(({ index, filename, contentType, size, inline }) => ({
-        index, name: filename, mime: contentType, size, inline,
+        index, name: filename, mime: contentType, size, inline, in_notes: index in bodyImages,
       })),
       max_bytes: store.maxBytes,
     });
@@ -80,14 +109,27 @@ export function emailImportRoutes(db, store, { now = () => Date.now() } = {}) {
     if (req.body?.original) await save(p.raw, originalFilename(p.mail, p.name), '');
     for (const i of [...new Set(wanted)]) {
       const a = p.mail.attachments[i];
-      await save(a.content, a.filename, a.contentType);
+      if (p.bodyImages[i]) {
+        linkStmt.run(task.id, p.bodyImages[i]);
+        saved.push(p.bodyImages[i]);
+      } else await save(a.content, a.filename, a.contentType);
     }
-    res.json({ task_id: task.id, attachment_ids: saved, skipped });
+    // Body pictures still present in the task's notes stay with the task; the others are deleted.
+    const notes = db.prepare('SELECT notes FROM tasks WHERE id = ?').get(task.id).notes ?? '';
+    let images = 0;
+    for (const id of Object.values(p.bodyImages)) {
+      if (notes.includes(`/api/attachments/${id}/file"`) && !saved.includes(id)) {
+        linkStmt.run(task.id, id);
+        images++;
+      }
+    }
+    forget(req.params.token);
+    res.json({ task_id: task.id, attachment_ids: saved, images, skipped });
   });
 
   router.delete('/:token', (req, res) => {
     const p = pending.get(req.params.token);
-    if (p && p.userId === req.user.id) pending.delete(req.params.token);
+    if (p && p.userId === req.user.id) forget(req.params.token);
     res.status(204).end();
   });
 

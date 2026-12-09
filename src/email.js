@@ -132,6 +132,9 @@ function finish(mail) {
     size: a.content.length,
     content: a.content,
     // Pictures shown inside the email body (signature logos...): offered, but unchecked.
+    cid: a.cid.replace(/^<|>$/g, '').toLowerCase(),
+    // Shown inside the email body (pictures, signature logos): kept in the notes, not offered as files.
+    inBody: a.cid !== '' && referenced.has(a.cid.replace(/^<|>$/g, '').toLowerCase()),
     inline: a.hidden || a.related || (a.cid !== '' && referenced.has(a.cid.replace(/^<|>$/g, '').toLowerCase())),
   }));
   mail.date = mail.date && !Number.isNaN(mail.date.getTime()) ? mail.date : null;
@@ -146,17 +149,26 @@ const cleanFilename = (name) => name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').tri
 function emailHtmlToNotes(html) {
   const flat = sanitizeHtml(html.replace(/<\/t[dh]>/gi, ' $&'), {
     allowedTags: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'code', 'pre', 'blockquote',
-      'h2', 'h3', 'ul', 'ol', 'li', 'a', 'hr', 'div', 'tr'],
-    allowedAttributes: { a: ['href'] },
+      'h2', 'h3', 'ul', 'ol', 'li', 'a', 'hr', 'div', 'tr', 'img'],
+    allowedAttributes: { a: ['href'], img: ['src', 'alt', 'width', 'height'] },
     allowedSchemes: ['http', 'https', 'mailto'],
     nonTextTags: ['style', 'script', 'textarea', 'option', 'noscript', 'title', 'head', 'xml'],
     transformTags: { h1: 'h2', h4: 'h3', h5: 'h3', h6: 'h3' },
   });
-  return flat
+  // Layout blocks become paragraphs; then drop the paragraphs left with nothing but spaces and
+  // line breaks (spacer cells, empty divs), which otherwise show as large blank areas.
+  let out = flat
     .replace(/<(div|tr)>/g, '<p>').replace(/<\/(div|tr)>/g, '</p>')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/<p>\s*<\/p>/g, '')
+    .replace(/&nbsp;|\u00a0/g, ' ')
     .replace(/(<br \/>\s*){3,}/g, '<br /><br />');
+  return dropEmptyParagraphs(out);
+}
+
+const EMPTY_P = /<p>(?:\s|<br \/>|<(strong|em|u|s)>\s*<\/\1>)*<\/p>/g;
+function dropEmptyParagraphs(html) {
+  let out = html;
+  for (let i = 0; i < 5 && out.match(EMPTY_P); i++) out = out.replace(EMPTY_P, '');
+  return out.replace(/<p>(?:\s|<br \/>)+/g, '<p>').replace(/(?:\s|<br \/>)+<\/p>/g, '</p>');
 }
 
 const formatPerson = (p) => (p.name && p.email && p.name !== p.email ? `${p.name} <${p.email}>` : p.name || p.email);
@@ -168,7 +180,7 @@ export function formatEmailDate(date) {
 }
 
 /** Notes for a task created from the email: a header block (De, À, Date, Objet) then the body. */
-export function notesFromEmail(mail) {
+export function notesFromEmail(mail, imageUrls = {}) {
   const line = (label, value) => (value ? `<strong>${label} :</strong> ${escapeHtml(value)}` : '');
   const header = [
     line('De', formatPerson(mail.from)),
@@ -177,8 +189,12 @@ export function notesFromEmail(mail) {
     line('Date', formatEmailDate(mail.date)),
     line('Objet', mail.subject),
   ].filter(Boolean).join('<br>');
-  const body = mail.html ? emailHtmlToNotes(mail.html) : plainTextToHtml(mail.text);
-  const notes = sanitizeNotes(`<blockquote><p>${header}</p></blockquote>${body}`);
+  const html = mail.html.replace(/(["'])cid:([^"']+)\1/gi, (m, q, cid) => {
+    const url = imageUrls[cid.replace(/^<|>$/g, '').toLowerCase()];
+    return url ? `${q}${url}${q}` : m;
+  });
+  const body = html ? emailHtmlToNotes(html) : plainTextToHtml(mail.text);
+  const notes = dropEmptyParagraphs(sanitizeNotes(`<blockquote><p>${header}</p></blockquote>${body}`));
   return notes.length > MAX_NOTES ? sanitizeNotes(notes.slice(0, MAX_NOTES)) : notes;
 }
 

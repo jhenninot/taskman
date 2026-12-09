@@ -3,6 +3,7 @@ import { onBeforeUnmount, ref, watch } from 'vue';
 import { EditorContent, useEditor } from '@tiptap/vue-3';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
+import Image from '@tiptap/extension-image';
 import {
   Bold, Italic, Underline, Strikethrough, Heading2, Heading3, List, ListOrdered, Quote, Code, Link2, Unlink,
 } from 'lucide-vue-next';
@@ -18,6 +19,8 @@ const editor = useEditor({
       link: { openOnClick: false, autolink: true, defaultProtocol: 'https', HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer nofollow' } },
     }),
     Placeholder.configure({ placeholder: 'Ajouter des notes…' }),
+    // Pictures kept from an email body (attachments of the task); the server drops any other source.
+    Image.configure({ inline: true, allowBase64: false }),
   ],
   onUpdate: ({ editor: e }) => emit('update:modelValue', e.isEmpty ? '' : e.getHTML()),
 });

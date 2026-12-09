@@ -58,7 +58,10 @@ const fromLine = computed(() => {
   return [who && `De : ${who}`, when && `reçu le ${when}`].filter(Boolean).join(' · ');
 });
 const stages = computed(() => props.projects.find((p) => p.id === form.project_id)?.stages ?? []);
-const chosen = computed(() => (mail.value?.attachments ?? []).filter((a) => picked[a.index]).map((a) => a.index));
+// When creating, pictures of the body stay in the notes: they are not offered again as files.
+const listed = computed(() => (mail.value?.attachments ?? []).filter((a) => mode.value === 'attach' || !a.in_notes));
+const bodyPictures = computed(() => (mail.value?.attachments ?? []).filter((a) => a.in_notes).length);
+const chosen = computed(() => listed.value.filter((a) => picked[a.index]).map((a) => a.index));
 const projectById = computed(() => Object.fromEntries(props.projects.map((p) => [p.id, p])));
 
 // « Joindre à une tâche » : open tasks first, then the most recently changed.
@@ -97,11 +100,11 @@ async function submit() {
       error.value = 'Choisissez une tâche.';
       return;
     }
-    let result = { attachment_ids: [], skipped: [] };
-    if (keepOriginal.value || chosen.value.length) {
-      result = await api.emailAttach(mail.value.token, { task_id: task.id, attachments: chosen.value, original: keepOriginal.value });
-    }
-    emit(mode.value === 'create' ? 'created' : 'attached', { task, count: result.attachment_ids.length, skipped: result.skipped });
+    // Always called: it also keeps the pictures of the body that are in the notes.
+    const result = await api.emailAttach(mail.value.token, { task_id: task.id, attachments: chosen.value, original: keepOriginal.value });
+    emit(mode.value === 'create' ? 'created' : 'attached', {
+      task, count: result.attachment_ids.length, images: result.images ?? 0, skipped: result.skipped,
+    });
   } catch (e) {
     error.value = e.message;
   } finally {
@@ -181,9 +184,10 @@ async function submit() {
         </template>
 
         <div class="field">
-          <span class="field-label with-icon"><Paperclip :size="14" aria-hidden="true" />Pièces jointes</span>
+          <span class="field-label with-icon"><Paperclip :size="14" aria-hidden="true" />Pièces jointes
+            <span v-if="mode === 'create' && bodyPictures" class="hint">· {{ bodyPictures }} image{{ bodyPictures > 1 ? 's' : '' }} du message gardée{{ bodyPictures > 1 ? 's' : '' }} dans les notes</span></span>
           <ul class="email-files">
-            <li v-for="a in mail.attachments" :key="a.index">
+            <li v-for="a in listed" :key="a.index">
               <label class="check email-file">
                 <input v-model="picked[a.index]" type="checkbox" :disabled="a.size > mail.max_bytes" />
                 <span class="email-ext" :style="{ background: fileLook(a).bg, color: fileLook(a).fg }">{{ fileLook(a).label }}</span>
