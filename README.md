@@ -5,6 +5,7 @@ Gestionnaire de tâches auto-hébergé : projets, tâches avec échéance, rappe
 - **Serveur** : Node 22 + Express 5, base SQLite (un fichier dans `/data`)
 - **Interface** : Vue 3 + Vite, PWA (service worker, manifest, mode hors ligne pour l'interface)
 - **Sécurité** : connexion par identifiant + mot de passe (bcrypt), session dans un cookie `HttpOnly` / `SameSite=Strict`, limitation des tentatives de connexion
+- **Tableau de bord** : page d'accueil avec deux vues (bouton en haut) : *Synthèse* (compteurs retard / aujourd'hui / 7 jours / hors projet, tâches à traiter, une carte par projet avec avancement par étape) et *Agenda* (anneaux d'avancement par projet, toutes les tâches groupées par échéance, filtre projets / hors projet).
 - **Kanban** : chaque projet a une vue Liste et une vue Kanban (glisser-déposer, appui long sur mobile). Étapes Todo et Terminé fixes, étapes intermédiaires réglables dans « Modifier le projet ». Supprimer une étape envoie ses tâches dans l'étape précédente.
 - **Rappels** : Web Push (VAPID). Le serveur vérifie les échéances toutes les 30 s et prévient tous les appareils abonnés, même appli fermée. Par défaut : 1 h avant l'échéance (modifiable par tâche).
 

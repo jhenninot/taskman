@@ -167,3 +167,69 @@ nav { flex: 1; display: flex; flex-direction: column; gap: 2px; }
   .hide-mobile { display: none; }
   .topbar .primary.with-icon { padding: .5rem .6rem; }
 }
+
+/* Tableau de bord */
+.content.dash { max-width: 1180px; }
+.segmented button { align-items: center; gap: .35rem; }
+button.link { border: none; background: none; padding: 0; color: var(--accent); font-size: .85rem; display: inline-flex; align-items: center; gap: .2rem; }
+.dash-cols button.link { margin-top: .6rem; }
+.hello { color: var(--muted); margin: -.5rem 0 1rem; }
+.hello::first-letter { text-transform: uppercase; }
+.dashboard h2 { margin-bottom: .6rem; }
+.dashboard .mt { margin-top: 1.5rem; }
+.empty.small { padding: 1.25rem; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); margin: 0; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; margin-bottom: 1.5rem; }
+.kpi {
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: .6rem; align-items: center;
+  text-align: left; padding: .9rem 1rem; border-radius: 12px;
+}
+.kpi svg { grid-row: span 2; color: var(--accent); background: var(--accent-soft); padding: .45rem; width: 36px; height: 36px; border-radius: 10px; }
+.kpi.late svg { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
+.kpi.late .kv { color: var(--danger); }
+.kv { font-size: 1.5rem; font-weight: 700; line-height: 1; }
+.kl { font-size: .8rem; color: var(--muted); }
+.dash-cols { display: grid; grid-template-columns: 1fr 1.25fr; gap: 1.5rem; align-items: start; }
+.dash-cols > section { min-width: 0; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .75rem; }
+.pcard {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: .85rem .9rem;
+  display: flex; flex-direction: column; gap: .6rem; text-align: left; min-width: 0;
+}
+.pcard:hover { border-color: var(--accent); }
+.pcard-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-weight: 600; font-size: .92rem; }
+.pcard-head .badge { white-space: nowrap; flex: none; }
+.pname { display: flex; align-items: center; min-width: 0; }
+.pname span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pname .dot { flex: none; }
+.pbar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; gap: 2px; background: var(--bg); }
+.legend { display: flex; flex-wrap: wrap; gap: .25rem .75rem; font-size: .75rem; color: var(--muted); }
+.legend i { display: inline-block; width: .55rem; height: .55rem; border-radius: 2px; margin-right: .3rem; }
+.legend b { color: var(--text); }
+.pfoot { display: flex; flex-direction: column; gap: .2rem; font-size: .78rem; color: var(--muted); min-width: 0; }
+.pct { font-weight: 600; color: var(--text); }
+.next { display: flex; gap: .3rem; align-items: center; min-width: 0; }
+.next svg { flex: none; }
+.next span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next.late { color: var(--danger); font-weight: 600; }
+.chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .6rem; margin-bottom: 1.25rem; }
+.chip {
+  display: flex; gap: .6rem; align-items: center; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: .6rem .7rem; min-width: 0; text-align: left;
+}
+.chip:hover { border-color: var(--accent); }
+.chip svg { flex: none; }
+.chip-text { display: flex; flex-direction: column; min-width: 0; font-size: .75rem; color: var(--muted); gap: .1rem; }
+.chip-text b { color: var(--text); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip-text span { display: flex; gap: .25rem; align-items: center; }
+.chip-text .late { color: var(--danger); font-weight: 600; }
+.filter { margin-bottom: .25rem; }
+.filter button { padding: .35rem .8rem; font-size: .85rem; }
+.grp h3 { display: flex; align-items: center; gap: .45rem; color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; margin: 1.1rem 0 .5rem; }
+.grp.danger h3 { color: var(--danger); }
+.grp.danger .task { border-left: 3px solid var(--danger); }
+@media (max-width: 760px) {
+  .kpis { grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .dash-cols { grid-template-columns: 1fr; }
+  .chips { display: flex; overflow-x: auto; margin: 0 -1rem 1rem; padding: 0 1rem .25rem; scroll-snap-type: x mandatory; scroll-padding: 0 1rem; }
+  .chip { flex: 0 0 72%; scroll-snap-align: start; }
+}

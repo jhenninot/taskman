@@ -1,11 +1,13 @@
 <script setup>
 import {
-  Bell, CalendarDays, CircleCheck, Clock, Inbox, List, ListTodo, Menu, PartyPopper, Pencil, Plus, Settings, SquareKanban, Sun,
+  Bell, CalendarDays, CalendarRange, CircleCheck, Clock, Inbox, LayoutDashboard, LayoutGrid, List, ListTodo, Menu, PartyPopper, Pencil, Plus,
+  Settings, SquareKanban, Sun,
 } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
 import { api, setUnauthorizedHandler } from './api.js';
 import { dayDiff, formatDue } from './dates.js';
 import { syncPush } from './push.js';
+import Dashboard from './components/Dashboard.vue';
 import KanbanBoard from './components/KanbanBoard.vue';
 import LoginView from './components/LoginView.vue';
 import ProjectEditor from './components/ProjectEditor.vue';
@@ -17,7 +19,7 @@ const DEFAULT_REMINDER = 60;
 const user = ref(undefined); // undefined = loading, null = logged out
 const projects = ref([]);
 const tasks = ref([]);
-const view = ref('today');
+const view = ref('dashboard');
 const quickTitle = ref('');
 const editingTask = ref(null);
 const editingProject = ref(null);
@@ -27,6 +29,8 @@ const toast = ref('');
 let pendingTaskId = null;
 const projectMode = ref(localStorage.getItem('taskman.projectMode') === 'list' ? 'list' : 'kanban');
 watch(projectMode, (m) => localStorage.setItem('taskman.projectMode', m));
+const dashboardMode = ref(localStorage.getItem('taskman.dashboardMode') === 'agenda' ? 'agenda' : 'cards');
+watch(dashboardMode, (m) => localStorage.setItem('taskman.dashboardMode', m));
 
 setUnauthorizedHandler(() => { user.value = null; });
 
@@ -111,6 +115,7 @@ const open = computed(() => tasks.value.filter((t) => !t.done));
 const overdue = (t) => t.due_at && new Date(t.due_at) < new Date();
 
 const views = computed(() => [
+  { key: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard, count: null },
   { key: 'today', label: 'Aujourd’hui', icon: Sun, count: open.value.filter((t) => t.due_at && dayDiff(t.due_at) <= 0).length },
   { key: 'upcoming', label: 'À venir', icon: CalendarDays, count: open.value.filter((t) => t.due_at && dayDiff(t.due_at) > 0).length },
   { key: 'inbox', label: 'Sans projet', icon: Inbox, count: open.value.filter((t) => !t.project_id).length },
@@ -251,7 +256,7 @@ async function deleteProject() {
     await api.deleteProject(current.id);
     tasks.value = tasks.value.filter((t) => t.project_id !== current.id);
     editingProject.value = null;
-    view.value = 'today';
+    view.value = 'dashboard';
     await refreshProjects();
   });
 }
@@ -293,7 +298,7 @@ async function deleteProject() {
     </aside>
     <div class="scrim" @click="menuOpen = false"></div>
 
-    <main class="content" :class="{ wide: showKanban }">
+    <main class="content" :class="{ wide: showKanban, dash: view === 'dashboard' }">
       <header class="topbar">
         <button class="icon menu" aria-label="Menu" @click="menuOpen = !menuOpen"><Menu :size="22" /></button>
         <h1>{{ title }}</h1>
@@ -302,6 +307,14 @@ async function deleteProject() {
           @click="editingProject = projectById[view]"
         ><Pencil :size="18" /></button>
         <span class="spacer"></span>
+        <div v-if="view === 'dashboard'" class="segmented" role="group" aria-label="Vue du tableau de bord">
+          <button :aria-pressed="dashboardMode === 'cards'" title="Synthèse" @click="dashboardMode = 'cards'">
+            <LayoutGrid :size="18" aria-hidden="true" /><span class="hide-mobile">Synthèse</span>
+          </button>
+          <button :aria-pressed="dashboardMode === 'agenda'" title="Agenda" @click="dashboardMode = 'agenda'">
+            <CalendarRange :size="18" aria-hidden="true" /><span class="hide-mobile">Agenda</span>
+          </button>
+        </div>
         <div v-if="currentProject" class="segmented" role="group" aria-label="Affichage">
           <button :aria-pressed="projectMode === 'list'" title="Liste" aria-label="Liste" @click="projectMode = 'list'"><List :size="18" /></button>
           <button :aria-pressed="projectMode === 'kanban'" title="Kanban" aria-label="Kanban" @click="projectMode = 'kanban'"><SquareKanban :size="18" /></button>
@@ -309,12 +322,16 @@ async function deleteProject() {
         <button class="primary with-icon" aria-label="Nouvelle tâche" @click="newTask"><Plus :size="18" aria-hidden="true" /><span class="hide-mobile">Tâche</span></button>
       </header>
 
-      <form v-if="view !== 'done'" class="quick-add" @submit.prevent="quickAdd">
+      <form v-if="view !== 'done' && view !== 'dashboard'" class="quick-add" @submit.prevent="quickAdd">
         <input v-model="quickTitle" placeholder="Ajouter une tâche… (Entrée)" maxlength="500" />
       </form>
 
+      <Dashboard
+        v-if="view === 'dashboard'" :mode="dashboardMode" :user="user" :projects="projects" :tasks="tasks"
+        :project-by-id="projectById" @open="editingTask = $event" @toggle="toggle" @select="select" @new-project="editingProject = {}"
+      />
       <KanbanBoard
-        v-if="showKanban" :stages="currentProject.stages" :tasks="visible"
+        v-else-if="showKanban" :stages="currentProject.stages" :tasks="visible"
         @move="moveTask" @open="editingTask = $event"
       />
       <ul v-else class="tasks">
