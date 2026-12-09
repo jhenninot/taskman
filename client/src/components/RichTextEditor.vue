@@ -80,7 +80,7 @@ const isActive = (a) => editor.value?.isActive(...[a].flat());
       </button>
     </div>
     <div v-if="linkOpen" class="rte-link">
-      <input v-model="linkUrl" type="url" placeholder="https://…" aria-label="Adresse du lien" @keydown.enter.prevent="applyLink" @keydown.esc.prevent="linkOpen = false" />
+      <input v-model="linkUrl" type="text" inputmode="url" placeholder="https://…" aria-label="Adresse du lien" @keydown.enter.prevent="applyLink" @keydown.esc.prevent="linkOpen = false" />
       <button type="button" class="primary" @click="applyLink">OK</button>
     </div>
     <EditorContent :editor="editor" class="rte-body rich" />

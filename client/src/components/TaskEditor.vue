@@ -82,7 +82,7 @@ function save() {
         Lien
         <span class="link-field">
           <Link :size="16" class="link-icon" aria-hidden="true" />
-          <input v-model="form.link" type="url" inputmode="url" placeholder="https://… (ticket Jira, doc, page web)" maxlength="2000" />
+          <input v-model="form.link" type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://… (ticket Jira, doc, page web)" maxlength="2000" />
           <a
             v-if="normalizedLink" class="link-open" :href="normalizedLink" target="_blank" rel="noopener noreferrer"
             :title="`Ouvrir ${normalizedLink}`"
