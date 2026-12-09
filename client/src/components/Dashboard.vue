@@ -6,6 +6,7 @@ import { computed, ref } from 'vue';
 import { formatDue } from '../dates.js';
 import { filterByClient, groupByClient } from '../clients.js';
 import { stageColor, summarize } from '../dashboard.js';
+import TaskLink from './TaskLink.vue';
 
 const props = defineProps({
   mode: { type: String, required: true }, // 'cards' | 'agenda'
@@ -107,6 +108,7 @@ const groups = computed(() => [
                   </span>
                 </span>
               </button>
+              <TaskLink :href="t.link" />
             </li>
           </ul>
           <p v-else class="empty small"><PartyPopper :size="28" aria-hidden="true" /><span>Rien d’urgent cette semaine</span></p>
@@ -167,6 +169,7 @@ const groups = computed(() => [
                   </span>
                 </span>
               </button>
+              <TaskLink :href="t.link" />
             </li>
           </ul>
           <p v-else class="hint">Aucune tâche hors projet.</p>
@@ -219,6 +222,7 @@ const groups = computed(() => [
                 </span>
               </span>
             </button>
+            <TaskLink :href="t.link" />
           </li>
         </ul>
       </section>

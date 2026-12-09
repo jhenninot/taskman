@@ -1,6 +1,9 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
+import { ExternalLink, Link } from 'lucide-vue-next';
 import { REMINDER_CHOICES, fromLocalInput, toLocalInput } from '../dates.js';
+import { linkLabel } from '../links.js';
+import RichTextEditor from './RichTextEditor.vue';
 
 const props = defineProps({
   task: { type: Object, required: true },
@@ -13,6 +16,7 @@ const isNew = !props.task.id;
 const form = reactive({
   title: props.task.title ?? '',
   notes: props.task.notes ?? '',
+  link: props.task.link ?? '',
   project_id: props.task.project_id ?? null,
   due: toLocalInput(props.task.due_at),
   reminder_minutes: props.task.id ? props.task.reminder_minutes : props.defaultReminder,
@@ -27,15 +31,32 @@ function pickStage() {
 }
 const error = ref('');
 
+/** The typed link as a full URL ("jira.x.fr/…" gets https://), '' when empty, null when invalid. */
+const normalizedLink = computed(() => {
+  const v = form.link.trim();
+  if (!v) return '';
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v}`);
+    return ['http:', 'https:'].includes(url.protocol) && url.hostname.includes('.') ? url.href : null;
+  } catch {
+    return null;
+  }
+});
+
 function save() {
   if (!form.title.trim()) {
     error.value = 'Le titre est obligatoire.';
+    return;
+  }
+  if (normalizedLink.value === null) {
+    error.value = 'Le lien doit être une adresse web, par ex. https://…';
     return;
   }
   const due_at = fromLocalInput(form.due);
   const data = {
     title: form.title.trim(),
     notes: form.notes,
+    link: normalizedLink.value,
     project_id: form.project_id,
     due_at,
     reminder_minutes: due_at ? form.reminder_minutes : null,
@@ -51,16 +72,28 @@ function save() {
 
 <template>
   <div class="backdrop" @click.self="emit('close')">
-    <form class="dialog" @submit.prevent="save">
+    <form class="dialog task-dialog" @submit.prevent="save">
       <h2>{{ isNew ? 'Nouvelle tâche' : 'Modifier la tâche' }}</h2>
       <label>
         Titre
         <input v-model="form.title" required autofocus maxlength="500" />
       </label>
       <label>
-        Notes
-        <textarea v-model="form.notes" rows="4"></textarea>
+        Lien
+        <span class="link-field">
+          <Link :size="16" class="link-icon" aria-hidden="true" />
+          <input v-model="form.link" type="url" inputmode="url" placeholder="https://… (ticket Jira, doc, page web)" maxlength="2000" />
+          <a
+            v-if="normalizedLink" class="link-open" :href="normalizedLink" target="_blank" rel="noopener noreferrer"
+            :title="`Ouvrir ${normalizedLink}`"
+          ><ExternalLink :size="15" aria-hidden="true" />{{ linkLabel(normalizedLink) }}</a>
+        </span>
+        <span v-if="normalizedLink === null" class="field-error">Adresse non valide</span>
       </label>
+      <div class="field">
+        <span class="field-label">Notes</span>
+        <RichTextEditor v-model="form.notes" />
+      </div>
       <label>
         Projet
         <select v-model="form.project_id">

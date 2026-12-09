@@ -3,6 +3,8 @@ import { Bell, Clock } from 'lucide-vue-next';
 import Sortable from 'sortablejs';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { formatDue } from '../dates.js';
+import { notesPreview } from '../links.js';
+import TaskLink from './TaskLink.vue';
 
 const props = defineProps({
   stages: { type: Array, required: true },
@@ -55,6 +57,8 @@ function mount() {
     delayOnTouchOnly: true,
     ghostClass: 'card-ghost',
     chosenClass: 'card-chosen',
+    filter: '.tlink', // the link opens the ticket instead of starting a drag
+    preventOnFilter: false,
     forceFallback: true, // same behaviour with mouse and touch, and auto-scroll works on mobile
     fallbackOnBody: true,
     scroll: true,
@@ -83,12 +87,13 @@ onBeforeUnmount(() => sortables.forEach((s) => s.destroy()));
           tabindex="0" @click="emit('open', t)" @keydown.enter="emit('open', t)"
         >
           <span class="task-title">{{ t.title }}</span>
-          <span v-if="t.due_at || t.notes" class="meta">
+          <span v-if="t.due_at || t.notes || t.link" class="meta">
+            <TaskLink :href="t.link" />
             <span v-if="t.due_at" class="due" :class="{ late: overdue(t) }">
               <Clock :size="14" aria-hidden="true" />{{ formatDue(t.due_at) }}
               <Bell v-if="t.reminder_minutes !== null && !t.done" :size="14" aria-label="Rappel actif" />
             </span>
-            <span v-if="t.notes" class="notes">{{ t.notes }}</span>
+            <span v-if="t.notes" class="notes">{{ notesPreview(t.notes) }}</span>
           </span>
         </li>
       </ul>

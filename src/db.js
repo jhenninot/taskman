@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
+import { plainTextToHtml } from './richtext.js';
 
 export const MIGRATIONS = [
   `
@@ -106,6 +107,14 @@ export const MIGRATIONS = [
   ALTER TABLE projects ADD COLUMN client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL;
   CREATE INDEX projects_client ON projects(client_id);
   `,
+  // v4: rich-text notes (sanitized HTML) and a link per task. Existing plain-text notes become paragraphs.
+  (db) => {
+    db.exec("ALTER TABLE tasks ADD COLUMN link TEXT NOT NULL DEFAULT ''");
+    const update = db.prepare('UPDATE tasks SET notes = ? WHERE id = ?');
+    for (const t of db.prepare("SELECT id, notes FROM tasks WHERE notes != ''").all()) {
+      update.run(plainTextToHtml(t.notes), t.id);
+    }
+  },
 ];
 
 export const DEFAULT_STAGES = [
@@ -127,7 +136,9 @@ function migrate(db) {
   const current = db.pragma('user_version', { simple: true });
   for (let v = current; v < MIGRATIONS.length; v++) {
     db.transaction(() => {
-      db.exec(MIGRATIONS[v]);
+      const step = MIGRATIONS[v];
+      if (typeof step === 'function') step(db);
+      else db.exec(step);
       db.pragma(`user_version = ${v + 1}`);
     })();
   }

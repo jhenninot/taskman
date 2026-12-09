@@ -1,0 +1,50 @@
+import sanitizeHtml from 'sanitize-html';
+
+// What the notes editor can produce. Anything else (scripts, styles, event handlers,
+// javascript: URLs...) is stripped before it reaches the database.
+const OPTIONS = {
+  allowedTags: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'code', 'pre', 'blockquote',
+    'h2', 'h3', 'ul', 'ol', 'li', 'a', 'hr'],
+  // target/rel are set by transformTags below, whatever the input said.
+  allowedAttributes: { a: ['href', 'target', 'rel'] },
+  allowedSchemes: ['http', 'https', 'mailto'],
+  allowProtocolRelative: false,
+  transformTags: {
+    b: 'strong',
+    i: 'em',
+    a: (tagName, attribs) => ({
+      tagName,
+      attribs: { href: attribs.href, target: '_blank', rel: 'noopener noreferrer nofollow' },
+    }),
+  },
+};
+
+export function sanitizeNotes(html) {
+  const clean = sanitizeHtml(html, OPTIONS);
+  // An editor left empty produces "<p></p>": store it as no notes.
+  return clean.replace(/<p><\/p>/g, '').trim() === '' ? '' : clean;
+}
+
+const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Converts the plain-text notes written before the rich editor into HTML paragraphs. */
+export function plainTextToHtml(text) {
+  if (!text || !text.trim()) return '';
+  return text.replace(/\r\n?/g, '\n').split(/\n{2,}/)
+    .filter((p) => p.trim())
+    .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
+    .join('');
+}
+
+/** Validates the task link: an absolute http(s) URL, or empty. */
+export function normalizeLink(value) {
+  const v = value.trim();
+  if (!v) return '';
+  let url;
+  try {
+    url = new URL(v);
+  } catch {
+    return null;
+  }
+  return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+}

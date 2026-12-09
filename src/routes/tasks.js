@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import {
-  badRequest, notFound, optionalDate, optionalMinutes, optionalString, parseId, requiredTitle,
+  badRequest, notFound, optionalDate, optionalLink, optionalMinutes, optionalString, parseId, requiredTitle,
 } from '../validate.js';
+import { sanitizeNotes } from '../richtext.js';
 import { stageStore } from '../stages.js';
 import { assertProjectOwned } from './projects.js';
 
@@ -68,7 +69,8 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
   router.post('/', (req, res) => {
     const body = req.body ?? {};
     const title = requiredTitle(body.title);
-    const notes = optionalString(body, 'notes') ?? '';
+    const notes = sanitizeNotes(optionalString(body, 'notes', { max: 100_000 }) ?? '');
+    const link = optionalLink(body, 'link') ?? '';
     const projectId = assertProjectOwned(db, body.project_id ?? null, req.user.id);
     const dueAt = optionalDate(body, 'due_at') ?? null;
     let reminder = optionalMinutes(body, 'reminder_minutes');
@@ -80,9 +82,9 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
     } else if (body.stage_id != null) throw badRequest('Une tâche sans projet n\'a pas d\'étape.');
     const done = stage?.kind === 'done' ? 1 : 0;
     const info = db.prepare(`
-      INSERT INTO tasks (user_id, project_id, title, notes, due_at, reminder_minutes, remind_at, reminded_at,
+      INSERT INTO tasks (user_id, project_id, title, notes, link, due_at, reminder_minutes, remind_at, reminded_at,
         stage_id, position, done, done_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(req.user.id, projectId, title, notes, dueAt, reminder, remind_at,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(req.user.id, projectId, title, notes, link, dueAt, reminder, remind_at,
       reminded_at, stage?.id ?? null, stage ? stages.nextTaskPosition(stage.id) : 0, done, done ? new Date().toISOString() : null);
     res.status(201).json(serialize(get.get(info.lastInsertRowid, req.user.id)));
   });
@@ -92,8 +94,10 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
     const body = req.body ?? {};
     const next = { ...task };
     if ('title' in body) next.title = requiredTitle(body.title);
-    const notes = optionalString(body, 'notes');
-    if (notes !== undefined) next.notes = notes;
+    const notes = optionalString(body, 'notes', { max: 100_000 });
+    if (notes !== undefined) next.notes = sanitizeNotes(notes);
+    const link = optionalLink(body, 'link');
+    if (link !== undefined) next.link = link;
     if ('project_id' in body) next.project_id = assertProjectOwned(db, body.project_id, req.user.id);
     const dueAt = optionalDate(body, 'due_at');
     if (dueAt !== undefined) next.due_at = dueAt;
@@ -132,7 +136,7 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
       Object.assign(next, scheduleReminder(next.due_at, next.reminder_minutes));
     }
     db.prepare(`
-      UPDATE tasks SET title = @title, notes = @notes, project_id = @project_id, due_at = @due_at,
+      UPDATE tasks SET title = @title, notes = @notes, link = @link, project_id = @project_id, due_at = @due_at,
         reminder_minutes = @reminder_minutes, remind_at = @remind_at, reminded_at = @reminded_at,
         done = @done, done_at = @done_at, stage_id = @stage_id, position = @position, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
       WHERE id = @id`).run(next);

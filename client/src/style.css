@@ -272,3 +272,62 @@ button.link { border: none; background: none; padding: 0; color: var(--accent); 
   .cfilter button { flex: none; }
 }
 .h1-client { color: var(--muted); font-weight: 500; }
+/* Lien et notes enrichies */
+.task-dialog { width: min(640px, 100%); }
+.field { margin-bottom: .75rem; }
+.field-label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: .25rem; }
+.field-error { display: block; color: var(--danger); font-size: .8rem; margin-top: .2rem; }
+.link-field { position: relative; display: flex; align-items: center; margin-top: .25rem; color: var(--text); }
+.link-field input { margin: 0; padding-left: 2rem; padding-right: 7.5rem; }
+.link-icon { position: absolute; left: .65rem; color: var(--muted); pointer-events: none; }
+.link-open {
+  position: absolute; right: .35rem; display: inline-flex; align-items: center; gap: .3rem; max-width: 7rem;
+  background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: .25rem .5rem;
+  font-size: .8rem; font-weight: 600; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tlink {
+  display: inline-flex; align-items: center; gap: .25rem; align-self: center; flex: none; max-width: 11rem;
+  background: var(--accent-soft); color: var(--accent); border-radius: 6px; padding: .15rem .45rem;
+  font-size: .78rem; font-weight: 600; text-decoration: none;
+}
+.tlink span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tlink:hover { text-decoration: underline; }
+.kcard .tlink { cursor: pointer; }
+.meta .tlink { align-self: auto; }
+
+.rte { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.rte.focused { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.rte-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 1px; padding: .25rem; border-bottom: 1px solid var(--border);
+  position: sticky; top: -1.25rem; background: var(--surface); border-radius: 8px 8px 0 0; z-index: 1;
+}
+.rte-bar button.icon { padding: .4rem; }
+.rte-bar button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); }
+.rte-sep { width: 1px; height: 1.2rem; background: var(--border); margin: 0 .2rem; }
+.rte-link { display: flex; gap: .4rem; padding: .4rem; border-bottom: 1px solid var(--border); }
+.rte-link input { padding: .35rem .6rem; }
+.rte-link button { padding: .35rem .8rem; }
+.rte-body .tiptap { min-height: 8rem; max-height: 45vh; overflow-y: auto; padding: .6rem .75rem; outline: none; }
+.rte-body .tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder); color: var(--muted); float: left; height: 0; pointer-events: none;
+}
+.rich { line-height: 1.5; font-size: .95rem; overflow-wrap: anywhere; }
+.rich > :first-child { margin-top: 0; }
+.rich p { margin: 0 0 .5rem; }
+.rich h2 { font-size: 1.1rem; margin: .8rem 0 .4rem; }
+.rich h3 { font-size: .98rem; margin: .7rem 0 .35rem; }
+.rich ul, .rich ol { margin: 0 0 .5rem; padding-left: 1.4rem; }
+.rich li p { margin: 0; }
+.rich blockquote { margin: 0 0 .5rem; padding-left: .8rem; border-left: 3px solid var(--border); color: var(--muted); }
+.rich code { background: var(--bg); border-radius: 4px; padding: .05rem .3rem; font-size: .88em; }
+.rich a { color: var(--accent); }
+@media (max-width: 760px) {
+  .backdrop:has(.task-dialog) { padding: 0; place-items: stretch; }
+  .task-dialog { border-radius: 0; max-height: none; height: 100dvh; padding-top: max(1.25rem, env(safe-area-inset-top)); }
+  .rte-bar { overflow-x: auto; flex-wrap: nowrap; }
+}
+@media (max-width: 760px) {
+  /* The link goes under the title instead of squeezing it. */
+  .task:has(> .tlink) { display: grid; grid-template-columns: auto 1fr; row-gap: .4rem; }
+  .task > .tlink { grid-column: 2; justify-self: start; }
+}

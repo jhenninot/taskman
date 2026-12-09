@@ -1,3 +1,5 @@
+import { normalizeLink } from './richtext.js';
+
 export class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -53,4 +55,12 @@ export function optionalColor(body, key) {
   const v = body[key];
   if (typeof v !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(v)) throw badRequest(`« ${key} » doit être une couleur #rrggbb.`);
   return v.toLowerCase();
+}
+
+export function optionalLink(body, key) {
+  const v = optionalString(body, key, { max: 2000 });
+  if (v === undefined) return undefined;
+  const link = normalizeLink(v);
+  if (link === null) throw badRequest(`« ${key} » doit être une adresse http(s) complète, par ex. https://…`);
+  return link;
 }

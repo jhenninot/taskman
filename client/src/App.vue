@@ -15,6 +15,8 @@ import LoginView from './components/LoginView.vue';
 import ProjectEditor from './components/ProjectEditor.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
 import TaskEditor from './components/TaskEditor.vue';
+import TaskLink from './components/TaskLink.vue';
+import { notesPreview } from './links.js';
 
 const DEFAULT_REMINDER = 60;
 
@@ -406,9 +408,10 @@ async function deleteProject() {
               <span v-if="t.project_id && typeof view !== 'number'" class="project">
                 <i class="dot" :style="{ background: projectById[t.project_id]?.color }"></i>{{ projectById[t.project_id]?.name }}
               </span>
-              <span v-if="t.notes" class="notes">{{ t.notes }}</span>
+              <span v-if="t.notes" class="notes">{{ notesPreview(t.notes) }}</span>
             </span>
           </button>
+          <TaskLink :href="t.link" />
         </li>
         <li v-if="!visible.length" class="empty"><PartyPopper :size="36" aria-hidden="true" /><span>Rien ici</span></li>
       </ul>
