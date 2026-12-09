@@ -150,3 +150,79 @@ test('PDF affiché sans CSP (visionneuse du navigateur), téléchargé avec', as
   res = await agent.get(`/api/attachments/${pdf.id}/file?download=1`).expect(200);
   assert.match(res.headers['content-security-policy'], /sandbox/);
 });
+
+test('actions en lot : lier, délier, supprimer, zip', async () => {
+  const dir = fs.mkdtempSync('/tmp/tm-bulk-');
+  const { app, db } = setup({ attachmentsDir: dir });
+  const agent = await loggedIn(app, db);
+  const t = (await agent.post('/api/tasks').send({ title: 'T' }).expect(201)).body;
+  const a = (await upload(agent, 'a.txt', 'AAA', 'text/plain').expect(201)).body;
+  const b = (await upload(agent, 'a.txt', 'BBBB', 'text/plain').expect(201)).body;
+  const c = (await upload(agent, 'c.bin', 'C', 'application/octet-stream').expect(201)).body;
+
+  await agent.post('/api/attachments/bulk').send({ action: 'link', ids: [a.id, b.id], task_id: t.id }).expect(200);
+  assert.equal((await agent.get(`/api/tasks/${t.id}`)).body.attachment_count, 2);
+  await agent.post('/api/attachments/bulk').send({ action: 'unlink', ids: [a.id] }).expect(200);
+  assert.equal((await agent.get(`/api/tasks/${t.id}`)).body.attachment_count, 1);
+  await agent.post('/api/attachments/bulk').send({ action: 'unlink', ids: [b.id], task_id: t.id }).expect(200);
+  assert.equal((await agent.get(`/api/tasks/${t.id}`)).body.attachment_count, 0);
+  await agent.post('/api/attachments/bulk').send({ action: 'link', ids: [a.id], task_id: 9999 }).expect(400);
+  await agent.post('/api/attachments/bulk').send({ action: 'nope', ids: [a.id] }).expect(400);
+  await agent.post('/api/attachments/bulk').send({ action: 'delete', ids: [] }).expect(400);
+
+  // Zip: stored entries, duplicate names made unique, readable by unzip.
+  const zip = await agent.get(`/api/attachments/zip?ids=${a.id},${b.id},${c.id}`).buffer(true)
+    .parse((res, cb) => { const chunks = []; res.on('data', (d) => chunks.push(d)); res.on('end', () => cb(null, Buffer.concat(chunks))); }).expect(200);
+  assert.equal(zip.headers['content-type'], 'application/zip');
+  fs.writeFileSync(`${dir}/out.zip`, zip.body);
+  const { execFileSync } = await import('node:child_process');
+  const listing = execFileSync('unzip', ['-l', `${dir}/out.zip`]).toString();
+  assert.match(listing, /a\.txt/);
+  assert.match(listing, /a \(2\)\.txt/);
+  assert.match(listing, /c\.bin/);
+  assert.equal(execFileSync('unzip', ['-p', `${dir}/out.zip`, 'a (2).txt']).toString(), 'BBBB');
+
+  // Other users' ids are refused.
+  const other = await loggedIn(app, db, 'autre', 'motdepasse-solide');
+  await other.post('/api/attachments/bulk').send({ action: 'delete', ids: [a.id] }).expect(404);
+  await other.get(`/api/attachments/zip?ids=${a.id}`).expect(404);
+
+  await agent.post('/api/attachments/bulk').send({ action: 'delete', ids: [a.id, c.id] }).expect(200);
+  assert.deepEqual((await agent.get('/api/attachments')).body.map((x) => x.id), [b.id]);
+});
+
+test('doublons : détection et fusion (le plus ancien garde tous les liens)', async () => {
+  const { app, db } = setup();
+  const agent = await loggedIn(app, db);
+  const t1 = (await agent.post('/api/tasks').send({ title: 'Mail 1' }).expect(201)).body;
+  const t2 = (await agent.post('/api/tasks').send({ title: 'Mail 2' }).expect(201)).body;
+  const first = (await upload(agent, 'image001.png', 'LOGO', 'image/png', `?task_id=${t1.id}`).expect(201)).body;
+  const second = (await upload(agent, 'image001.png', 'LOGO', 'image/png', `?task_id=${t2.id}`).expect(201)).body;
+  const third = (await upload(agent, 'copie.png', 'LOGO', 'image/png').expect(201)).body;
+  await upload(agent, 'autre.png', 'AUTRE', 'image/png').expect(201);
+  assert.equal(first.sha256, second.sha256);
+
+  assert.equal((await agent.get('/api/attachments/stats')).body.duplicates, 2);
+  const dups = (await agent.get('/api/attachments?duplicates=1')).body.map((a) => a.id);
+  assert.deepEqual(dups, [first.id, second.id, third.id]);
+
+  assert.equal((await agent.post('/api/attachments/bulk').send({ action: 'merge' }).expect(200)).body.count, 2);
+  const left = (await agent.get('/api/attachments')).body;
+  assert.equal(left.length, 2);
+  const kept = left.find((a) => a.id === first.id);
+  assert.deepEqual(kept.tasks.map((t) => t.id).sort(), [t1.id, t2.id].sort());
+  assert.equal((await agent.get('/api/attachments/stats')).body.duplicates, 0);
+});
+
+test('empreinte calculée au démarrage pour les fichiers existants', async () => {
+  const dir = fs.mkdtempSync('/tmp/tm-hash-');
+  const first = setup({ attachmentsDir: dir });
+  const agent = await loggedIn(first.app, first.db);
+  const a = (await upload(agent, 'x.txt', 'hello', 'text/plain').expect(201)).body;
+  first.db.prepare('UPDATE attachments SET sha256 = NULL').run();
+  const { createApp } = await import('../src/app.js');
+  const app2 = createApp(first.db, { attachmentsDir: dir, secureCookies: false });
+  await app2.locals.attachments.hashed;
+  assert.equal(first.db.prepare('SELECT sha256 FROM attachments WHERE id = ?').get(a.id).sha256,
+    '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824');
+});

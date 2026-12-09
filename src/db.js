@@ -167,6 +167,11 @@ export const MIGRATIONS = [
   ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'urgent'));
   ALTER TABLE tasks ADD COLUMN importance TEXT NOT NULL DEFAULT 'none' CHECK (importance IN ('none', 'minor', 'major', 'blocking'));
   `,
+  // v9: SHA-256 of each attachment, to find duplicates. Existing files are hashed at startup.
+  `
+  ALTER TABLE attachments ADD COLUMN sha256 TEXT;
+  CREATE INDEX attachments_hash ON attachments(user_id, sha256);
+  `,
 ];
 
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'];

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { Router } from 'express';
 import { cleanFileName, contentDisposition, detectMime, servedAs } from '../attachments.js';
+import { uniqueNames, writeZip } from '../zip.js';
 import { badRequest, notFound, parseId, requiredTitle } from '../validate.js';
 
 const KINDS = ['image', 'pdf', 'doc', 'other'];
@@ -44,7 +45,7 @@ export function attachmentRoutes(db, store) {
 
   const serialize = (a) => ({
     id: a.id, name: a.name, mime: a.mime, kind: a.kind, size: a.size, width: a.width, height: a.height,
-    has_thumb: Boolean(a.has_thumb), created_at: a.created_at,
+    has_thumb: Boolean(a.has_thumb), created_at: a.created_at, sha256: a.sha256 ?? null,
     tasks: tasksOf.all(a.id).map((t) => ({ ...t, done: Boolean(t.done) })),
   });
 
@@ -73,6 +74,10 @@ export function attachmentRoutes(db, store) {
     }
     const linked = (cond) => `EXISTS (SELECT 1 FROM task_attachments ta JOIN tasks t ON t.id = ta.task_id
       LEFT JOIN projects p ON p.id = t.project_id WHERE ta.attachment_id = a.id AND ${cond})`;
+    if (q.duplicates === '1') {
+      where.push(`a.sha256 IS NOT NULL AND EXISTS (SELECT 1 FROM attachments b
+        WHERE b.user_id = a.user_id AND b.sha256 = a.sha256 AND b.id != a.id)`);
+    }
     if (q.unlinked === '1') where.push('NOT EXISTS (SELECT 1 FROM task_attachments ta WHERE ta.attachment_id = a.id)');
     if (q.task_id !== undefined) {
       where.push(linked('t.id = @task'));
@@ -98,7 +103,10 @@ export function attachmentRoutes(db, store) {
       params[`w${i}`] = `%${w.replace(/[\\%_]/g, '\\$&')}%`;
     });
     const order = { name: 'a.name COLLATE NOCASE', size: 'a.size DESC', oldest: 'a.created_at' }[q.sort] ?? 'a.created_at DESC';
-    const rows = db.prepare(`SELECT a.* FROM attachments a WHERE ${where.join(' AND ')} ORDER BY ${order}, a.id DESC`).all(params);
+    // Duplicates are listed group by group, the copy that would be kept first.
+    const groupFirst = q.duplicates === '1' ? 'a.sha256, a.created_at, a.id' : null;
+    const rows = db.prepare(`SELECT a.* FROM attachments a WHERE ${where.join(' AND ')}
+      ORDER BY ${groupFirst ?? `${order}, a.id DESC`}`).all(params);
     res.json(rows.map(serialize));
   });
 
@@ -115,7 +123,9 @@ export function attachmentRoutes(db, store) {
       count += r.n;
       bytes += r.bytes;
     }
-    res.json({ count, bytes, kinds, unlinked, max_bytes: store.maxBytes });
+    const duplicates = db.prepare(`SELECT COUNT(*) - COUNT(DISTINCT sha256) AS n FROM attachments
+      WHERE user_id = ? AND sha256 IS NOT NULL`).get(req.user.id).n;
+    res.json({ count, bytes, kinds, unlinked, duplicates, max_bytes: store.maxBytes });
   });
 
   /**
@@ -133,9 +143,86 @@ export function attachmentRoutes(db, store) {
     }
     const task = req.query.task_id !== undefined ? ownedTask(req, req.query.task_id) : null;
     const mime = detectMime(name, req.headers['content-type']);
-    const { key, size } = await store.receive(req);
-    const id = await store.register({ userId: req.user.id, name, mime, key, size, taskId: task?.id ?? null });
+    const received = await store.receive(req);
+    const { key, size } = received;
+    const { sha256 } = received;
+    const id = await store.register({ userId: req.user.id, name, mime, key, size, sha256, taskId: task?.id ?? null });
     res.status(201).json(serialize(getStmt.get(id, req.user.id)));
+  });
+
+
+  /** Ids from a body or query list, restricted to the user's own attachments. */
+  const ownedIds = (raw, userId) => {
+    const list = Array.isArray(raw) ? raw : String(raw ?? '').split(',');
+    const ids = [...new Set(list.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+    if (!ids.length) throw badRequest('Aucune pièce jointe sélectionnée.');
+    if (ids.length > 1000) throw badRequest('1000 pièces jointes au plus à la fois.');
+    const rows = db.prepare(`SELECT * FROM attachments WHERE user_id = ? AND id IN (${ids.map(() => '?').join(',')})`).all(userId, ...ids);
+    if (rows.length !== ids.length) throw notFound('Pièce jointe introuvable.');
+    return rows;
+  };
+
+  /**
+   * Actions on several files: { action, ids, task_id }.
+   * - delete: deletes the files;
+   * - link: links them to task_id;
+   * - unlink: removes them from task_id, or from every task when task_id is absent;
+   * - merge: duplicates (same content) among ids, or among all files when ids is absent, become one file:
+   *   the oldest copy is kept and gets every task link of the others, which are deleted.
+   * Answers { count } (files changed or deleted).
+   */
+  router.post('/bulk', (req, res) => {
+    const body = req.body ?? {};
+    const userId = req.user.id;
+    if (body.action === 'merge') {
+      const rows = body.ids ? ownedIds(body.ids, userId)
+        : db.prepare('SELECT * FROM attachments WHERE user_id = ? AND sha256 IS NOT NULL').all(userId);
+      const groups = new Map();
+      for (const a of rows.filter((r) => r.sha256)) groups.set(a.sha256, [...(groups.get(a.sha256) ?? []), a]);
+      const removed = [];
+      db.transaction(() => {
+        for (const group of groups.values()) {
+          if (group.length < 2) continue;
+          group.sort((x, y) => x.created_at.localeCompare(y.created_at) || x.id - y.id);
+          const [keep, ...others] = group;
+          for (const o of others) {
+            db.prepare(`INSERT OR IGNORE INTO task_attachments (task_id, attachment_id, created_at)
+              SELECT task_id, ?, created_at FROM task_attachments WHERE attachment_id = ?`).run(keep.id, o.id);
+            db.prepare('DELETE FROM attachments WHERE id = ?').run(o.id);
+            removed.push(o);
+          }
+        }
+      })();
+      removed.forEach((a) => store.remove(a));
+      return res.json({ count: removed.length });
+    }
+    const rows = ownedIds(body.ids, userId);
+    if (body.action === 'delete') {
+      db.transaction(() => rows.forEach((a) => db.prepare('DELETE FROM attachments WHERE id = ?').run(a.id)))();
+      rows.forEach((a) => store.remove(a));
+    } else if (body.action === 'link') {
+      const task = ownedTask(req, body.task_id);
+      db.transaction(() => rows.forEach((a) => link.run(task.id, a.id)))();
+    } else if (body.action === 'unlink') {
+      const del = body.task_id != null
+        ? db.prepare('DELETE FROM task_attachments WHERE attachment_id = ? AND task_id = ?')
+        : db.prepare('DELETE FROM task_attachments WHERE attachment_id = ?');
+      db.transaction(() => rows.forEach((a) => (body.task_id != null ? del.run(a.id, Number(body.task_id)) : del.run(a.id))))();
+    } else throw badRequest('Action inconnue (delete, link, unlink ou merge).');
+    res.json({ count: rows.length });
+  });
+
+  /** Several files in one zip (stored, names made unique): GET /zip?ids=1,2,3 */
+  router.get('/zip', async (req, res) => {
+    const rows = ownedIds(req.query.ids, req.user.id);
+    if (rows.reduce((n, a) => n + a.size, 0) > 2 * 1024 ** 3) throw badRequest('Sélection trop volumineuse pour un zip (2 Go max).');
+    const names = uniqueNames(rows.map((a) => a.name));
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', contentDisposition(`pieces-jointes-${stamp}.zip`, false));
+    res.setHeader('Cache-Control', 'no-store');
+    await writeZip(res, rows.map((a, i) => ({ name: names[i], path: store.filePath(a), date: new Date(a.created_at) })));
+    res.end();
   });
 
   router.get('/:id', (req, res) => res.json(serialize(findOwned(req))));

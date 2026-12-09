@@ -57,6 +57,8 @@ export const api = {
   deleteTask: (id) => call('DELETE', `/tasks/${id}`),
 
   attachments: (filters = {}) => call('GET', `/attachments?${new URLSearchParams(filters)}`),
+  bulkAttachments: (action, ids, taskId) => call('POST', '/attachments/bulk', { action, ids, ...(taskId ? { task_id: taskId } : {}) }),
+  attachmentsZipUrl: (ids) => `/api/attachments/zip?ids=${ids.join(',')}`,
   attachmentStats: () => call('GET', '/attachments/stats'),
   renameAttachment: (id, name) => call('PATCH', `/attachments/${id}`, { name }),
   deleteAttachment: (id) => call('DELETE', `/attachments/${id}`),

@@ -639,7 +639,7 @@ async function deleteProject() {
       />
       <AttachmentLibrary
         v-else-if="view === 'attachments'" ref="library" :tasks="tasks" :projects="projects" :clients="clients" :version="libraryVersion"
-        @open-task="openFromLibrary" @changed="reloadTasks" @error="notify"
+        @open-task="openFromLibrary" @changed="reloadTasks" @error="notify" @notice="notify"
       />
       <KanbanBoard
         v-else-if="showKanban" :stages="currentProject.stages" :tasks="visible"

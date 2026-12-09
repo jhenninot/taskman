@@ -602,3 +602,40 @@ button.small { padding: .3rem .6rem; font-size: .85rem; }
 .list-tools select { padding: .3rem .5rem; font-size: .82rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); max-width: 12rem; }
 .list-tools select.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .list-tools .muted-label { color: var(--muted); }
+
+/* Bibliothèque : sélection multiple, doublons */
+.lib-thumb { position: relative; }
+.pick-box {
+  position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center;
+  background: rgb(255 255 255 / .92); border: 2px solid var(--border); color: #fff;
+}
+.lib-list .pick-box { top: 4px; left: 4px; width: 18px; height: 18px; }
+.lib-item.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.lib-item.picked .pick-box { background: var(--accent); border-color: var(--accent); }
+.selecting .lib-item { user-select: none; -webkit-user-select: none; }
+.dup-badge {
+  position: absolute; bottom: 6px; left: 6px; font-size: .68rem; font-weight: 700; padding: .1rem .4rem; border-radius: 6px;
+  background: #fef3c7; color: #b45309;
+}
+.dup-badge.kept { background: #dcfce7; color: #15803d; }
+.lib-list .dup-badge { bottom: 2px; left: 2px; font-size: .6rem; padding: 0 .25rem; }
+.fchip.warn:not(.on) { color: #b45309; border-color: #fcd34d; }
+.lib-banner {
+  display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: .6rem .8rem; margin-bottom: .9rem; font-size: .9rem;
+}
+.lib-banner span { flex: 1; min-width: 14rem; color: var(--muted); }
+button.danger-outline { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+button.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }
+.link-btn { white-space: nowrap; border: none; background: transparent; color: var(--accent); padding: .3rem .4rem; font-weight: 600; }
+.bulk-bar {
+  position: sticky; bottom: max(.75rem, env(safe-area-inset-bottom)); margin-top: 1rem; z-index: 5;
+  display: flex; align-items: center; gap: .5rem; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: .55rem .7rem; box-shadow: 0 8px 24px rgb(0 0 0 / .14);
+}
+.bulk-count { white-space: nowrap; }
+.library.selecting .lib-grid, .library.selecting .lib-list { padding-bottom: .5rem; }
+@media (max-width: 760px) {
+  .bulk-bar { gap: .35rem; padding: .5rem; }
+  .bulk-bar button.with-icon { padding: .5rem .6rem; }
+}

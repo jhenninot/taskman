@@ -79,9 +79,11 @@ export function attachmentStore(db, { dir, maxBytes }) {
     const key = crypto.randomUUID();
     const target = path.join(dir, key);
     let size = 0;
+    const hash = crypto.createHash('sha256');
     const counter = async function* (source) {
       for await (const chunk of source) {
         size += chunk.length;
+        hash.update(chunk);
         if (size > maxBytes) throw Object.assign(new Error(tooBig(maxBytes)), { status: 413 });
         yield chunk;
       }
@@ -97,7 +99,7 @@ export function attachmentStore(db, { dir, maxBytes }) {
       fs.rmSync(target, { force: true });
       throw Object.assign(new Error('Fichier vide.'), { status: 400 });
     }
-    return { key, size };
+    return { key, size, sha256: hash.digest('hex') };
   }
 
   /** Reads image dimensions and writes a 480 px WebP thumbnail. Returns { width, height, has_thumb }. */
@@ -141,15 +143,15 @@ export function attachmentStore(db, { dir, maxBytes }) {
   }
 
   /** Inserts the row for a file already on disk (under `key`), with its thumbnail; links it to taskId. */
-  async function register({ userId, name, mime, key, size, taskId = null }) {
+  async function register({ userId, name, mime, key, size, sha256 = null, taskId = null }) {
     const thumb = await makeThumb(key, mime);
     return db.transaction(() => {
       // Ids are never reused (migration v7): browsers cache files by id.
       const last = Number(getSetting(db, 'attachment_last_id') ?? 0);
       const id = Math.max(last, db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM attachments').get().n) + 1;
       setSetting(db, 'attachment_last_id', String(id));
-      const info = db.prepare(`INSERT INTO attachments (id, user_id, name, mime, kind, size, storage_key, width, height, has_thumb)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, userId, name, mime, kindOf(mime), size, key, thumb.width, thumb.height, thumb.has_thumb);
+      const info = db.prepare(`INSERT INTO attachments (id, user_id, name, mime, kind, size, storage_key, width, height, has_thumb, sha256)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, userId, name, mime, kindOf(mime), size, key, thumb.width, thumb.height, thumb.has_thumb, sha256);
       if (taskId) db.prepare('INSERT OR IGNORE INTO task_attachments (task_id, attachment_id) VALUES (?, ?)').run(taskId, info.lastInsertRowid);
       return Number(info.lastInsertRowid);
     })();
@@ -165,10 +167,27 @@ export function attachmentStore(db, { dir, maxBytes }) {
     const clean = cleanFileName(name);
     const key = crypto.randomUUID();
     fs.writeFileSync(path.join(dir, key), buffer, { flag: 'wx' });
-    return register({ userId, name: clean, mime: detectMime(clean, mime), key, size: buffer.length, taskId });
+    const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+    return register({ userId, name: clean, mime: detectMime(clean, mime), key, size: buffer.length, sha256, taskId });
   }
 
-  return { dir, maxBytes, filePath, thumbPath, receive, makeThumb, register, saveBuffer, remove, signedPath, verify };
+  /** Hashes files stored before v9 (in the background, one at a time). */
+  async function backfillHashes() {
+    const rows = db.prepare('SELECT id, storage_key FROM attachments WHERE sha256 IS NULL').all();
+    const set = db.prepare('UPDATE attachments SET sha256 = ? WHERE id = ?');
+    for (const r of rows) {
+      try {
+        const hash = crypto.createHash('sha256');
+        for await (const chunk of fs.createReadStream(path.join(dir, r.storage_key))) hash.update(chunk);
+        set.run(hash.digest('hex'), r.id);
+      } catch {
+        // Missing file: leave it unhashed.
+      }
+    }
+  }
+  const hashed = backfillHashes();
+
+  return { dir, maxBytes, hashed, filePath, thumbPath, receive, makeThumb, register, saveBuffer, remove, signedPath, verify };
 }
 
 const tooBig = (max) => `Fichier trop volumineux (${Math.round(max / 1024 / 1024)} Mo max).`;
