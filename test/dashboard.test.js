@@ -51,3 +51,17 @@ test('un projet sans tâche affiche 0 %', () => {
   assert.equal(s.projectCards[0].percent, 0);
   assert.equal(s.projectCards[0].next, null);
 });
+
+test('summarize : listes du tableau de bord triées par priorité décroissante puis échéance', () => {
+  const now = new Date('2030-01-10T08:00:00Z');
+  const tasks = [
+    { id: 1, title: 'basse tôt', priority: 'low', due_at: '2030-01-10T09:00:00Z', project_id: null },
+    { id: 2, title: 'immédiate', priority: 'urgent', due_at: '2030-01-10T18:00:00Z', project_id: null },
+    { id: 3, title: 'moyenne', due_at: '2030-01-10T10:00:00Z', project_id: null },
+    { id: 4, title: 'haute', priority: 'high', due_at: '2030-01-10T20:00:00Z', project_id: null },
+    { id: 5, title: 'haute sans date', priority: 'high', project_id: null },
+  ];
+  const s = summarize([], tasks, now);
+  assert.deepEqual(s.buckets.today.map((t) => t.title), ['immédiate', 'haute', 'moyenne', 'basse tôt']);
+  assert.deepEqual(s.inbox.map((t) => t.title), ['immédiate', 'haute', 'haute sans date', 'moyenne', 'basse tôt']);
+});

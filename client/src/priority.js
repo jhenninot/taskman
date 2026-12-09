@@ -20,7 +20,8 @@ export const priorityOf = (t) => P[t?.priority] ?? P.medium;
 export const importanceOf = (t) => I[t?.importance] ?? I.none;
 export const isUrgent = (t) => t?.priority === 'urgent' && !t.done;
 
-const RANK = { urgent: 0, high: 1, medium: 2, low: 3 };
+export const PRIORITY_RANK = { urgent: 0, high: 1, medium: 2, low: 3 };
+const RANK = PRIORITY_RANK;
 /** Sort key: priority first (Traitement immédiat on top), then due date (none last), then creation. */
 export function byPriority(a, b) {
   return (RANK[a.priority] ?? 2) - (RANK[b.priority] ?? 2)

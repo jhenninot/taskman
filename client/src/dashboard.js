@@ -1,4 +1,5 @@
 import { dayDiff } from './dates.js';
+import { PRIORITY_RANK } from './priority.js';
 
 /** Time bucket of an open task: late | today | week (next 7 days) | later | none (no due date). */
 export function bucket(task, now = new Date()) {
@@ -11,12 +12,14 @@ export function bucket(task, now = new Date()) {
 }
 
 export const byDue = (a, b) => (a.due_at ?? '￿').localeCompare(b.due_at ?? '￿') || a.id - b.id;
+/** Dashboard lists: highest priority first (Traitement immédiat on top), then by due date. */
+export const byPriorityThenDue = (a, b) => (PRIORITY_RANK[a.priority] ?? 2) - (PRIORITY_RANK[b.priority] ?? 2) || byDue(a, b);
 
 /** Everything the dashboard shows, computed from the projects and tasks the app already loads. */
 export function summarize(projects, tasks, now = new Date()) {
   const open = tasks.filter((t) => !t.done);
   const buckets = { late: [], today: [], week: [], later: [], none: [] };
-  for (const t of [...open].sort(byDue)) buckets[bucket(t, now)].push(t);
+  for (const t of [...open].sort(byPriorityThenDue)) buckets[bucket(t, now)].push(t);
 
   const projectCards = projects.map((p) => {
     const mine = open.filter((t) => t.project_id === p.id).sort(byDue);
@@ -36,7 +39,7 @@ export function summarize(projects, tasks, now = new Date()) {
     };
   });
 
-  const inbox = open.filter((t) => !t.project_id).sort(byDue);
+  const inbox = open.filter((t) => !t.project_id).sort(byPriorityThenDue);
   return {
     buckets,
     projectCards,

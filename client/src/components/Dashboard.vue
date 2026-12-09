@@ -7,7 +7,7 @@ import {
 import { computed, ref } from 'vue';
 import { formatDue } from '../dates.js';
 import { filterByClient, groupByClient } from '../clients.js';
-import { stageColor, summarize } from '../dashboard.js';
+import { byPriorityThenDue, stageColor, summarize } from '../dashboard.js';
 import TaskLink from './TaskLink.vue';
 import { fileDrag } from '../attachments.js';
 import { dropClass, vTaskDrag } from '../taskDrag.js';
@@ -48,12 +48,11 @@ const clientOf = (t) => props.clientById[props.projectById[t.project_id]?.client
 const today = computed(() => new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()));
 
 // Cards view
-// « Traitement immédiat » first (even without a due date), then late, today and the next 7 days.
+// Highest priority first (« Traitement immédiat » on top, even without a due date), then by due date.
 const toHandle = computed(() => {
   const dated = [...s.value.buckets.late, ...s.value.buckets.today, ...s.value.buckets.week];
-  const urgent = filtered.value.tasks.filter(isUrgent)
-    .sort((a, b) => (a.due_at ? 0 : 1) - (b.due_at ? 0 : 1) || (a.due_at ?? '').localeCompare(b.due_at ?? ''));
-  return [...urgent, ...dated.filter((t) => !isUrgent(t))];
+  const urgentUndated = filtered.value.tasks.filter((t) => isUrgent(t) && !t.due_at);
+  return [...urgentUndated, ...dated].sort(byPriorityThenDue);
 });
 const urgentCount = computed(() => filtered.value.tasks.filter(isUrgent).length);
 const showAllTodo = ref(false);
