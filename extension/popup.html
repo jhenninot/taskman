@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Ajouter à Taskman</title>
+  <link rel="stylesheet" href="popup.css" />
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <header>
+    <img src="icons/icon-32.png" alt="" />
+    <b>Taskman</b>
+    <button id="open-app" class="icon-btn" title="Ouvrir Taskman" hidden>↗</button>
+    <button id="settings" class="icon-btn" title="Réglages de l'extension">⚙</button>
+  </header>
+
+  <div id="setup" class="pane" hidden>
+    <p class="hint">Indiquez l'adresse de votre serveur Taskman et un jeton API pour commencer.</p>
+    <button id="go-setup" class="primary" type="button">Configurer l'extension</button>
+  </div>
+
+  <div id="main" hidden>
+    <div class="page">
+      <img id="page-icon" src="icons/icon-16.png" alt="" />
+      <div><div class="t" id="page-title"></div><div class="u" id="page-url"></div></div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button type="button" id="tab-new" class="on" role="tab">＋ Nouvelle tâche</button>
+      <button type="button" id="tab-attach" role="tab">🔗 Tâche existante</button>
+    </div>
+
+    <form id="form-new">
+      <label>Titre <input id="title" required maxlength="500" /></label>
+      <label>Notes <textarea id="notes" placeholder="Texte sélectionné, remarque…"></textarea></label>
+      <div class="two">
+        <label>Projet <select id="project"></select></label>
+        <label>Étape <select id="stage"></select></label>
+      </div>
+      <div class="two">
+        <label>Échéance <input id="due" type="datetime-local" /></label>
+        <label>Rappel
+          <select id="reminder">
+            <option value="">Par défaut</option>
+            <option value="none">Aucun</option>
+            <option value="0">À l'heure</option>
+            <option value="15">15 min avant</option>
+            <option value="60">1 h avant</option>
+            <option value="1440">1 jour avant</option>
+          </select>
+        </label>
+      </div>
+      <p id="new-error" class="msg error" hidden></p>
+      <button class="primary" id="create">Créer la tâche</button>
+    </form>
+
+    <form id="form-attach" hidden>
+      <input id="search" type="search" placeholder="🔍 Rechercher une tâche ouverte" autocomplete="off" />
+      <div id="results" class="results"></div>
+      <p id="empty" class="hint" hidden>Aucune tâche ouverte ne correspond.</p>
+      <p id="attach-info" class="msg info" hidden></p>
+      <p id="attach-error" class="msg error" hidden></p>
+      <button class="primary" id="attach" disabled>Ajouter à la tâche</button>
+    </form>
+  </div>
+
+  <div id="done" class="done" hidden>
+    <div class="big">✅</div>
+    <div id="done-text"></div>
+    <button id="done-open" class="primary" type="button">Ouvrir la tâche dans Taskman</button>
+    <button id="done-close" class="link" type="button">Fermer</button>
+  </div>
+
+  <div id="fatal" class="pane" hidden>
+    <p id="fatal-text" class="msg error"></p>
+    <button id="fatal-settings" class="primary" type="button">Vérifier les réglages</button>
+  </div>
+</body>
+</html>

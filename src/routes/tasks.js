@@ -2,7 +2,7 @@ import { Router } from 'express';
 import {
   badRequest, notFound, optionalDate, optionalLink, optionalMinutes, optionalString, parseId, requiredTitle,
 } from '../validate.js';
-import { sanitizeNotes } from '../richtext.js';
+import { appendLinkToNotes, escapeHtml, sanitizeNotes } from '../richtext.js';
 import { stageStore } from '../stages.js';
 import { assertProjectOwned } from './projects.js';
 
@@ -56,9 +56,17 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
       where.push('done = @done');
       params.done = Number(req.query.done);
     }
+    // Free-text search (browser extension): every word must appear in the title, notes or link.
+    const words = typeof req.query.q === 'string' ? req.query.q.trim().split(/\s+/).filter(Boolean).slice(0, 8) : [];
+    words.forEach((w, i) => {
+      where.push(`(title LIKE @w${i} ESCAPE '\\' OR notes LIKE @w${i} ESCAPE '\\' OR link LIKE @w${i} ESCAPE '\\')`);
+      params[`w${i}`] = `%${w.replace(/[\\%_]/g, '\\$&')}%`;
+    });
+    const limit = Number(req.query.limit);
     const rows = db.prepare(`
       SELECT * FROM tasks WHERE ${where.join(' AND ')}
-      ORDER BY done, due_at IS NULL, due_at, created_at`).all(params);
+      ORDER BY ${words.length ? 'done, updated_at DESC' : 'done, due_at IS NULL, due_at, created_at'}
+      ${Number.isInteger(limit) && limit > 0 ? `LIMIT ${Math.min(limit, 200)}` : ''}`).all(params);
     res.json(rows.map(serialize));
   });
 
@@ -141,6 +149,31 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
         done = @done, done_at = @done_at, stage_id = @stage_id, position = @position, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
       WHERE id = @id`).run(next);
     res.json(serialize(get.get(task.id, req.user.id)));
+  });
+
+  /**
+   * Attaches a web page to a task (browser extension, Android share): fills the Link field when it is
+   * empty, otherwise appends the page to a « Liens » list at the end of the notes.
+   * Answers { task, placed: 'link' | 'notes' | 'already' }.
+   */
+  router.post('/:id/links', (req, res) => {
+    const task = findOwned(req);
+    const body = req.body ?? {};
+    const url = optionalLink(body, 'url');
+    if (!url) throw badRequest('« url » est obligatoire.');
+    const title = (optionalString(body, 'title', { max: 500 }) ?? '').trim() || url;
+    let placed;
+    if (!task.link) {
+      db.prepare(`UPDATE tasks SET link = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`).run(url, task.id);
+      placed = 'link';
+    } else if (task.link === url || task.notes.includes(`href="${escapeHtml(url)}"`)) {
+      placed = 'already';
+    } else {
+      db.prepare(`UPDATE tasks SET notes = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`)
+        .run(appendLinkToNotes(task.notes, url, title), task.id);
+      placed = 'notes';
+    }
+    res.json({ task: serialize(get.get(task.id, req.user.id)), placed });
   });
 
   router.delete('/:id', (req, res) => {

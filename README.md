@@ -90,6 +90,27 @@ La clé de signature `mobile/android/taskman-release.jks` est volontairement dan
 Pour passer à une clé privée, définir `TASKMAN_KEYSTORE`, `TASKMAN_KEYSTORE_PASSWORD` et `TASKMAN_KEY_ALIAS`
 dans le workflow (une réinstallation de l'appli sera alors nécessaire une fois).
 
+## Extension Chrome
+
+Le dossier `extension/` contient une extension Chrome (Manifest V3) pour ajouter la page ouverte à Taskman :
+
+- **bouton de l'extension** : onglet *Nouvelle tâche* (titre de la page, lien, texte sélectionné dans les notes, projet, étape, échéance, rappel) ou *Tâche existante* (recherche dans les tâches ouvertes) ;
+- **clic droit** sur une page, un lien ou une sélection : sous-menu Taskman.
+
+Ajouter une page à une tâche existante remplit son champ Lien s'il est vide ; sinon la page est ajoutée à la liste « Liens » en fin de notes.
+
+### Installation
+
+1. Taskman › Réglages › **Extension Chrome** : téléchargez le zip et décompressez-le dans un dossier que vous garderez.
+2. `chrome://extensions` › **Mode développeur** › **Charger l'extension non empaquetée** › dossier `taskman-extension`.
+3. Dans Réglages › Extension Chrome, **Générer un jeton pour l'extension**, puis collez l'adresse et le jeton dans les réglages de l'extension (ouverts à l'installation, ou ⚙ dans le popup). Chrome demande l'accès à l'adresse du serveur, et à elle seule.
+
+Pour mettre à jour : remplacez le contenu du dossier, puis ↻ sur la carte de l'extension dans `chrome://extensions`. Pour couper l'accès : révoquez le jeton dans Réglages.
+
+### Publier une nouvelle version
+
+GitHub › Actions › **Extension Chrome** › *Run workflow*, avec la version (ex. `1.1.0`) : le zip est publié dans une release `ext-v1.1.0`. Chaque push qui modifie `extension/` produit aussi le zip en artefact du workflow.
+
 ## Variables d'environnement
 
 | Variable | Défaut | Rôle |
@@ -120,6 +141,7 @@ Toutes les routes sauf `/api/health` et `/api/auth/login` demandent une session,
 - `POST /api/auth/login` · `POST /api/auth/logout` · `GET /api/auth/me` · `POST /api/auth/password`
 - `GET|POST /api/projects` · `PATCH|DELETE /api/projects/:id`
 - `GET|POST /api/projects/:id/stages` · `PUT /api/projects/:id/stages/order` (`{ ids }` des étapes intermédiaires) · `PATCH|DELETE /api/projects/:id/stages/:stageId`
-- `GET /api/tasks?project_id=<id|none>&done=<0|1>` · `POST /api/tasks` · `GET|PATCH|DELETE /api/tasks/:id` (`stage_id`, `position` pour le Kanban ; `done` reste synchronisé avec l'étape Terminé)
+- `GET /api/tasks?project_id=<id|none>&done=<0|1>&q=<texte>&limit=<n>` · `POST /api/tasks` · `POST /api/tasks/:id/links` (`{ url, title }` : remplit le Lien s'il est vide, sinon ajoute la page sous « Liens » en fin de notes) · `GET|PATCH|DELETE /api/tasks/:id` (`stage_id`, `position` pour le Kanban ; `done` reste synchronisé avec l'étape Terminé)
+- `GET /api/app/android` · `GET /api/app/android.apk` · `GET /api/app/extension` · `GET /api/app/extension.zip` (dernières versions publiées sur GitHub)
 - `GET|POST /api/tokens` · `DELETE /api/tokens/:id` (jetons API, session obligatoire)
 - `GET /api/push/public-key` · `POST /api/push/subscribe` · `POST /api/push/unsubscribe` · `POST /api/push/test`

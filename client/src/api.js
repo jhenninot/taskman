@@ -66,4 +66,5 @@ export const api = {
   pushTest: () => call('POST', '/push/test'),
 
   androidRelease: () => call('GET', '/app/android'),
+  extensionRelease: () => call('GET', '/app/extension'),
 };

@@ -25,7 +25,24 @@ export function sanitizeNotes(html) {
   return clean.replace(/<p><\/p>/g, '').trim() === '' ? '' : clean;
 }
 
-const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const LINKS_HEADING = '<h3>Liens</h3>';
+
+/**
+ * Adds a link to the « Liens » list that ends the notes, creating that list when the notes
+ * do not end with one. Returns sanitized HTML.
+ */
+export function appendLinkToNotes(notes, url, title) {
+  const item = `<li><a href="${escapeHtml(url)}">${escapeHtml(title)}</a></li>`;
+  const html = notes ?? '';
+  const at = html.lastIndexOf(LINKS_HEADING + '<ul>');
+  const tail = at >= 0 ? html.slice(at) : '';
+  if (at >= 0 && tail.endsWith('</ul>') && tail.indexOf('</ul>') === tail.length - 5) {
+    return sanitizeNotes(html.slice(0, -5) + item + '</ul>');
+  }
+  return sanitizeNotes(`${html}${LINKS_HEADING}<ul>${item}</ul>`);
+}
 
 /** Converts the plain-text notes written before the rich editor into HTML paragraphs. */
 export function plainTextToHtml(text) {

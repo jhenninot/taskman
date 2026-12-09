@@ -78,3 +78,35 @@ test('non-JSON writes are rejected', async () => {
   const agent = await loggedIn(app, db, 'julien', 'motdepasse-solide');
   await agent.post('/api/tasks').set('Content-Type', 'application/x-www-form-urlencoded').send('title=hack').expect(415);
 });
+
+test('search tasks with q and attach links (link field first, then notes)', async () => {
+  const { app, db } = setup();
+  const agent = await loggedIn(app, db);
+  const { body: t } = await agent.post('/api/tasks').send({ title: 'Corriger l\'export PDF', notes: '<p>Voir 100% du rendu</p>' }).expect(201);
+  await agent.post('/api/tasks').send({ title: 'Acheter du pain' }).expect(201);
+
+  assert.equal((await agent.get('/api/tasks?q=export%20pdf')).body.length, 1);
+  assert.equal((await agent.get('/api/tasks?q=100%25')).body.length, 1, '% is matched literally');
+  assert.equal((await agent.get('/api/tasks?q=50%25')).body.length, 0);
+  assert.equal((await agent.get('/api/tasks?limit=1')).body.length, 1);
+
+  let r = await agent.post(`/api/tasks/${t.id}/links`).send({ url: 'https://jira.example/browse/BBAPTN-1', title: 'Ticket' }).expect(200);
+  assert.equal(r.body.placed, 'link');
+  assert.equal(r.body.task.link, 'https://jira.example/browse/BBAPTN-1');
+
+  r = await agent.post(`/api/tasks/${t.id}/links`).send({ url: 'https://doc.example/a?x=1&y=2', title: 'Doc <A>' }).expect(200);
+  assert.equal(r.body.placed, 'notes');
+  assert.match(r.body.task.notes, /<h3>Liens<\/h3><ul><li><a href="https:\/\/doc.example\/a\?x=1&amp;y=2"[^>]*>Doc &lt;A&gt;<\/a><\/li><\/ul>$/);
+
+  r = await agent.post(`/api/tasks/${t.id}/links`).send({ url: 'https://doc.example/b' }).expect(200);
+  assert.equal(r.body.placed, 'notes');
+  assert.equal((r.body.task.notes.match(/<h3>Liens<\/h3>/g) ?? []).length, 1, 'reuses the existing Liens list');
+  assert.match(r.body.task.notes, /<li><a href="https:\/\/doc.example\/b"[^>]*>https:\/\/doc.example\/b<\/a><\/li><\/ul>$/);
+
+  r = await agent.post(`/api/tasks/${t.id}/links`).send({ url: 'https://doc.example/a?x=1&y=2' }).expect(200);
+  assert.equal(r.body.placed, 'already');
+  assert.equal((await agent.post(`/api/tasks/${t.id}/links`).send({ url: 'https://jira.example/browse/BBAPTN-1' })).body.placed, 'already');
+
+  await agent.post(`/api/tasks/${t.id}/links`).send({ url: 'javascript:alert(1)' }).expect(400);
+  await agent.post(`/api/tasks/${t.id}/links`).send({}).expect(400);
+});

@@ -1,0 +1,61 @@
+name: Extension Chrome
+
+# Packages the Chrome extension (extension/) as a zip.
+# - "Run workflow" with a version: zip published as a GitHub Release tagged ext-vX.Y.Z
+#   (Taskman › Réglages links to the latest one through /api/app/extension.zip);
+# - push touching extension/: zip kept as a workflow artifact.
+on:
+  push:
+    branches: ['main', 'claude/**']
+    paths: ['extension/**', '.github/workflows/extension.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version à publier (ex. 1.1.0)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            v="${{ inputs.version }}"; release=true
+          else
+            v="$(jq -r .version extension/manifest.json)"; release=false
+          fi
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Version invalide : $v (attendu X.Y.Z)"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
+      - name: Zip
+        run: |
+          mkdir -p dist build
+          jq --arg v "${{ steps.version.outputs.version }}" '.version = $v' extension/manifest.json > build/manifest.json
+          cp -r extension/. build/taskman-extension/
+          mv build/manifest.json build/taskman-extension/manifest.json
+          (cd build && zip -r -X "../dist/taskman-extension-${{ steps.version.outputs.version }}.zip" taskman-extension)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: taskman-extension-${{ steps.version.outputs.version }}
+          path: dist/*.zip
+
+      - name: Publish GitHub Release
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="ext-v${{ steps.version.outputs.version }}"
+          gh release create "$tag" dist/*.zip \
+            --target "$GITHUB_SHA" \
+            --title "Taskman extension Chrome ${{ steps.version.outputs.version }}" \
+            --notes "Décompressez le zip, puis dans chrome://extensions : Mode développeur › Charger l'extension non empaquetée › dossier taskman-extension. Mise à jour : remplacez le contenu du dossier puis cliquez sur ↻ dans chrome://extensions." \
+            --latest=false

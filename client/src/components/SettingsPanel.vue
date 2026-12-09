@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { api } from '../api.js';
 import AndroidAppPanel from './AndroidAppPanel.vue';
+import ChromeExtensionPanel from './ChromeExtensionPanel.vue';
 import McpTokens from './McpTokens.vue';
 import { ANDROID_APK_URL, isAndroidBrowser, isNative } from '../native.js';
 import { currentSubscription, disablePush, enablePush, pushSupport } from '../push.js';
@@ -12,6 +13,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['close', 'logout', 'clients', 'updated']);
 const native = isNative();
+const tokensKey = ref(0); // re-mounts the token list after the extension made one
 const androidRelease = ref(null);
 
 const support = pushSupport();
@@ -106,7 +108,8 @@ async function changePassword() {
         <p class="hint">Les projets peuvent être rattachés à un client : nom, coordonnées et notes.</p>
         <div class="actions"><button type="button" @click="emit('clients')">Gérer les clients</button></div>
       </section>
-      <McpTokens />
+      <ChromeExtensionPanel v-if="!native" @token-created="tokensKey++" />
+      <McpTokens :key="tokensKey" />
       <section>
         <h3>Mot de passe</h3>
         <form @submit.prevent="changePassword">

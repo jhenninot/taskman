@@ -227,6 +227,21 @@ export function buildServer(api, { now = () => new Date() } = {}) {
     return describeTask(task, ctx, { full: true });
   });
 
+  tool('add_link_to_task', {
+    title: 'Ajouter un lien à une tâche',
+    description: 'Rattache une page web à une tâche : remplit le champ Lien s\'il est vide, sinon ajoute la page à la liste « Liens » en fin de notes.',
+    inputSchema: {
+      task_id: id,
+      url: z.string().min(1).max(2000).describe('Adresse http(s)'),
+      title: z.string().max(500).optional().describe('Texte du lien (titre de la page)'),
+    },
+    annotations: WRITE,
+  }, async ({ task_id, url, title }) => {
+    const [ctx, r] = await Promise.all([context(), api('POST', `/tasks/${task_id}/links`, defined({ url, title }))]);
+    const where = { link: 'dans le champ Lien', notes: 'dans les notes (liste « Liens »)', already: 'déjà présent, rien changé' }[r.placed];
+    return { placed: where, task: describeTask(r.task, ctx, { full: true }) };
+  });
+
   tool('complete_task', {
     title: 'Terminer une tâche',
     description: 'Marque une tâche comme terminée (étape Terminé pour une tâche de projet), ou la rouvre avec done=false.',

@@ -44,3 +44,19 @@ test('GET /api/app/android : 404 sans release, 502 si GitHub ne répond pas', as
   const down = setup({ fetchImpl: async () => { throw new Error('réseau'); } });
   await (await loggedIn(down.app, down.db)).get('/api/app/android').expect(502);
 });
+
+test('GET /api/app/extension : dernière extension Chrome (tag ext-v, zip)', async () => {
+  const list = [
+    ...releases,
+    { tag_name: 'ext-v1.0.0', html_url: 'e100', assets: [{ name: 'taskman-extension-1.0.0.zip', browser_download_url: 'https://github.com/x/ext-1.0.0.zip' }] },
+    { tag_name: 'ext-v1.1.0', html_url: 'e110', assets: [{ name: 'taskman-extension-1.1.0.zip', browser_download_url: 'https://github.com/x/ext-1.1.0.zip' }] },
+    { tag_name: 'ext-v2.0.0', prerelease: true, assets: [{ name: 'x.zip', browser_download_url: 'pre' }] },
+  ];
+  const { app, db } = setup({ fetchImpl: async () => ({ ok: true, json: async () => list }) });
+  const agent = await loggedIn(app, db);
+  assert.equal((await agent.get('/api/app/extension').expect(200)).body.version, '1.1.0');
+  assert.equal((await agent.get('/api/app/extension.zip').expect(302)).headers.location, 'https://github.com/x/ext-1.1.0.zip');
+  assert.equal((await agent.get('/api/app/android').expect(200)).body.version, '1.10.0', 'Android ignore les tags ext-v');
+  const none = setup({ fetchImpl: async () => ({ ok: true, json: async () => releases }) });
+  await (await loggedIn(none.app, none.db)).get('/api/app/extension').expect(404);
+});

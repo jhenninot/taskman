@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Taskman : réglages de l'extension</title>
+  <link rel="stylesheet" href="popup.css" />
+  <style>
+    body { width: auto; background: var(--bg); }
+    main { max-width: 520px; margin: 32px auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    ol { margin: 0; padding-left: 1.2rem; font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+    .row { display: flex; gap: 8px; }
+    .row button { flex: 1; }
+    button.secondary { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 9px; font: inherit; cursor: pointer; }
+  </style>
+  <script type="module" src="options.js"></script>
+</head>
+<body>
+  <main>
+    <header><img src="icons/icon-32.png" alt="" /><b>Connexion à Taskman</b></header>
+    <form id="form">
+      <ol>
+        <li>Ouvrez Taskman › Réglages › <strong>Extension Chrome</strong> et cliquez sur <strong>Générer un jeton</strong>.</li>
+        <li>Copiez l'adresse du serveur et le jeton ci-dessous, puis <strong>Enregistrer</strong>.</li>
+        <li>Chrome vous demande l'accès à l'adresse de votre serveur, et à elle seule : acceptez.</li>
+      </ol>
+      <label>Adresse du serveur <input id="server" placeholder="https://taskman.mondomaine.fr" required autocomplete="url" /></label>
+      <label>Jeton API <input id="token" type="password" placeholder="tm_…" required autocomplete="off" /></label>
+      <label>Projet proposé par défaut
+        <select id="project"><option value="">Sans projet</option></select>
+      </label>
+      <p id="msg" class="msg" hidden></p>
+      <div class="row">
+        <button type="button" id="forget" class="secondary">Déconnecter</button>
+        <button class="primary" id="save">Enregistrer</button>
+      </div>
+      <p class="hint">Le jeton est gardé dans ce profil Chrome. Pour couper l'accès, révoquez-le dans Taskman › Réglages.</p>
+    </form>
+  </main>
+</body>
+</html>
