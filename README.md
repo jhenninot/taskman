@@ -38,6 +38,25 @@ Dans l'appli : **Réglages → Activer sur cet appareil**, puis **Envoyer un tes
 - **Android / ordinateur** : fonctionne dans Chrome, Edge, Firefox. Pour une vraie appli, menu du navigateur → *Installer l'application*.
 - **iPhone / iPad (iOS 16.4+)** : ouvrir le site dans Safari → Partager → *Sur l'écran d'accueil*, puis ouvrir Taskman depuis l'icône et activer les notifications. Elles ne marchent pas dans un onglet Safari classique.
 
+## Connecteur Claude (MCP)
+
+Taskman expose un serveur **MCP** (HTTP streamable, sans état) sur `/mcp`, pour que Claude gère vos tâches, projets, étapes Kanban et clients.
+
+1. Dans l'appli : **Réglages › Connecteur Claude (MCP) › Générer un jeton**. L'URL complète du connecteur (`https://taskman.mondomaine.fr/mcp/tm_…`) s'affiche une seule fois : copiez-la.
+2. Sur claude.ai : **Paramètres › Connecteurs › Ajouter un connecteur personnalisé**, coller l'URL. Le connecteur est ensuite disponible sur le web, le mobile et Claude Desktop.
+3. Claude Code : `claude mcp add --transport http taskman https://taskman.mondomaine.fr/mcp --header "Authorization: Bearer tm_…"`
+
+Le jeton est lié au compte qui l'a généré : Claude voit et modifie uniquement les données de ce compte. Seule son empreinte SHA-256 est stockée. Il se révoque dans les mêmes Réglages, et la date de dernière utilisation y est affichée. **L'URL contient le jeton : ne la partagez pas.** Aucun réglage n'est nécessaire dans Nginx Proxy Manager, `/mcp` passe par le même hôte que l'appli.
+
+| Domaine | Outils |
+| --- | --- |
+| Lecture | `get_overview` (retard, aujourd'hui, 7 jours), `list_tasks` (filtres projet, client, étape, statut, échéance, texte), `get_task`, `list_projects`, `list_clients` |
+| Tâches | `create_task`, `update_task`, `complete_task`, `delete_task` |
+| Projets et Kanban | `create_project`, `update_project`, `delete_project`, `add_stage`, `rename_stage`, `reorder_stages`, `delete_stage` |
+| Clients | `create_client`, `update_client`, `delete_client` |
+
+Les dates s'échangent en heure locale (`AAAA-MM-JJTHH:MM`, une date seule = 9 h), les notes en Markdown (converties en HTML assaini). Les outils de suppression sont annotés comme destructifs, donc Claude demande confirmation. Les outils appellent l'API REST de l'appli en interne : mêmes règles de validation, d'étapes et de rappels que l'interface.
+
 ## Variables d'environnement
 
 | Variable | Défaut | Rôle |
@@ -63,10 +82,11 @@ npm test                                                      # tests de l'API (
 
 ## API
 
-Toutes les routes sauf `/api/health` et `/api/auth/login` demandent une session.
+Toutes les routes sauf `/api/health` et `/api/auth/login` demandent une session, ou un jeton API en en-tête `Authorization: Bearer tm_…`.
 
 - `POST /api/auth/login` · `POST /api/auth/logout` · `GET /api/auth/me` · `POST /api/auth/password`
 - `GET|POST /api/projects` · `PATCH|DELETE /api/projects/:id`
 - `GET|POST /api/projects/:id/stages` · `PUT /api/projects/:id/stages/order` (`{ ids }` des étapes intermédiaires) · `PATCH|DELETE /api/projects/:id/stages/:stageId`
 - `GET /api/tasks?project_id=<id|none>&done=<0|1>` · `POST /api/tasks` · `GET|PATCH|DELETE /api/tasks/:id` (`stage_id`, `position` pour le Kanban ; `done` reste synchronisé avec l'étape Terminé)
+- `GET|POST /api/tokens` · `DELETE /api/tokens/:id` (jetons API, session obligatoire)
 - `GET /api/push/public-key` · `POST /api/push/subscribe` · `POST /api/push/unsubscribe` · `POST /api/push/test`

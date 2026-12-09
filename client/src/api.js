@@ -49,6 +49,10 @@ export const api = {
   updateTask: (id, t) => call('PATCH', `/tasks/${id}`, t),
   deleteTask: (id) => call('DELETE', `/tasks/${id}`),
 
+  tokens: () => call('GET', '/tokens'),
+  createToken: (name) => call('POST', '/tokens', { name }),
+  revokeToken: (id) => call('DELETE', `/tokens/${id}`),
+
   pushKey: () => call('GET', '/push/public-key'),
   pushSubscribe: (sub) => call('POST', '/push/subscribe', sub),
   pushUnsubscribe: (endpoint) => call('POST', '/push/unsubscribe', { endpoint }),

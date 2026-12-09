@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { api } from '../api.js';
+import McpTokens from './McpTokens.vue';
 import { currentSubscription, disablePush, enablePush, pushSupport } from '../push.js';
 
 const props = defineProps({ user: { type: Object, required: true } });
@@ -86,6 +87,7 @@ async function changePassword() {
         <p class="hint">Les projets peuvent être rattachés à un client : nom, coordonnées et notes.</p>
         <div class="actions"><button type="button" @click="emit('clients')">Gérer les clients</button></div>
       </section>
+      <McpTokens />
       <section>
         <h3>Mot de passe</h3>
         <form @submit.prevent="changePassword">

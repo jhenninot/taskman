@@ -5,9 +5,11 @@ import path from 'node:path';
 import { loadUser, requireUser } from './auth.js';
 import { authRoutes } from './routes/auth.js';
 import { clientRoutes } from './routes/clients.js';
+import { mcpRoutes } from './mcp/http.js';
 import { projectRoutes } from './routes/projects.js';
 import { pushRoutes } from './routes/push.js';
 import { taskRoutes } from './routes/tasks.js';
+import { tokenRoutes } from './routes/tokens.js';
 
 export function createApp(db, {
   notifier,
@@ -20,7 +22,7 @@ export function createApp(db, {
   app.set('trust proxy', trustProxy);
   app.disable('x-powered-by');
   app.use(helmet());
-  app.use(express.json({ limit: '100kb' }));
+  app.use(express.json({ limit: '1mb' }));
   app.use(loadUser(db));
 
   // Reject cross-site form posts: every mutating API call must be JSON.
@@ -38,7 +40,9 @@ export function createApp(db, {
   app.use('/api/projects', requireUser, projectRoutes(db));
   app.use('/api/tasks', requireUser, taskRoutes(db, { defaultReminderMinutes }));
   app.use('/api/push', requireUser, pushRoutes(db, notifier));
+  app.use('/api/tokens', requireUser, tokenRoutes(db));
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Route inconnue.' }));
+  app.use('/mcp', mcpRoutes(db));
 
   if (staticDir && fs.existsSync(staticDir)) {
     app.use(express.static(staticDir, {

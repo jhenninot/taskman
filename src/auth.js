@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
+import { apiTokenStore, bearerToken } from './apiTokens.js';
 
 export const SESSION_COOKIE = 'taskman_session';
 const SESSION_DAYS = 30;
@@ -78,14 +79,27 @@ export function sessionToken(req) {
   return readCookie(req, SESSION_COOKIE);
 }
 
-/** Attaches req.user when the session cookie is valid. */
+/**
+ * Attaches req.user when the session cookie is valid, or when an API token is sent
+ * as `Authorization: Bearer tm_…` (then req.authToken holds the token id).
+ */
 export function loadUser(db) {
   const stmt = db.prepare(`
     SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.expires_at > ?`);
+  const tokens = apiTokenStore(db);
   return (req, _res, next) => {
     const token = sessionToken(req);
     req.user = token ? stmt.get(sha256(token), new Date().toISOString()) ?? null : null;
+    req.authToken = null;
+    const bearer = !req.user && bearerToken(req);
+    if (bearer) {
+      const found = tokens.verify(bearer);
+      if (found) {
+        req.user = { id: found.id, username: found.username };
+        req.authToken = found.token_id;
+      }
+    }
     next();
   };
 }
