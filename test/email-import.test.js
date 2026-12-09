@@ -86,3 +86,54 @@ test('fichier plus gros que la limite des pièces jointes : refusé', async () =
   const agent = await loggedIn(app, db);
   assert.match((await drop(agent, 'gros.msg', Buffer.alloc(5000, 1)).expect(413)).body.error, /trop volumineux/);
 });
+
+test('aperçu d\'un email joint : page isolée avec en-tête, corps, images et pièces jointes', async () => {
+  const { app, db } = setup();
+  const agent = await loggedIn(app, db);
+  const task = (await agent.post('/api/tasks').send({ title: 'T' }).expect(201)).body;
+  const mail = (await drop(agent, 'devis.msg', sampleMsg()).expect(201)).body;
+  await agent.post(`/api/email-import/${mail.token}/attach`).send({ task_id: task.id, original: true }).expect(200);
+  const [msg] = (await agent.get(`/api/attachments?task_id=${task.id}`).expect(200)).body;
+  const res = await agent.get(`/api/attachments/${msg.id}/email`).expect(200);
+  assert.match(res.headers['content-type'], /text\/html/);
+  assert.match(res.headers['content-security-policy'], /sandbox/);
+  assert.doesNotMatch(res.headers['content-security-policy'], /allow-scripts/);
+  assert.match(res.text, /<h1>RE: Devis maintenance 2027<\/h1>/);
+  assert.match(res.text, /Marie Durand &lt;marie@exemple.fr&gt;/);
+  assert.match(res.text, new RegExp(`<img src="/api/attachments/${msg.id}/email/parts/1"`));
+  assert.match(res.text, new RegExp(`href="/api/attachments/${msg.id}/email/parts/0\\?download=1"`));
+  assert.doesNotMatch(res.text, /<script>alert/);
+  const pdf = await agent.get(`/api/attachments/${msg.id}/email/parts/0?download=1`).expect(200).buffer(true);
+  assert.match(pdf.headers['content-disposition'], /^attachment; filename="Devis-2027.pdf"/);
+  assert.equal(pdf.body.toString(), '%PDF-1.4 devis');
+  await agent.get(`/api/attachments/${msg.id}/email/parts/9`).expect(404);
+  // Pas un email, ou l'email d'un autre compte : introuvable.
+  const autre = await loggedIn(app, db, 'autre', 'autre-mot-de-passe');
+  await autre.get(`/api/attachments/${msg.id}/email`).expect(404);
+  const txt = (await agent.post('/api/attachments').set('X-Filename', 'a.txt').set('Content-Type', 'text/plain').send('x').expect(201)).body;
+  await agent.get(`/api/attachments/${txt.id}/email`).expect(404);
+});
+
+test('image ajoutée dans les notes : liée à la tâche à l\'enregistrement (ses propres fichiers seulement)', async () => {
+  const { app, db } = setup();
+  const agent = await loggedIn(app, db);
+  const autre = await loggedIn(app, db, 'autre', 'autre-mot-de-passe');
+  const upload = (who, name) => who.post('/api/attachments').set('X-Filename', name).set('Content-Type', 'image/png').send(Buffer.from('PNG'));
+  const mine = (await upload(agent, 'capture.png').expect(201)).body;
+  const theirs = (await upload(autre, 'secret.png').expect(201)).body;
+  const notes = `<p>Voir <img src="/api/attachments/${mine.id}/file"> et <img src="/api/attachments/${theirs.id}/file"></p>`;
+  const task = (await agent.post('/api/tasks').send({ title: 'Avec image', notes }).expect(201)).body;
+  assert.equal(task.attachment_count, 1);
+  const other = (await agent.post('/api/tasks').send({ title: 'Autre' }).expect(201)).body;
+  assert.equal((await agent.patch(`/api/tasks/${other.id}`).send({ notes }).expect(200)).body.attachment_count, 1);
+});
+
+test('les identifiants de pièces jointes ne sont jamais réutilisés', async () => {
+  const { app, db } = setup();
+  const agent = await loggedIn(app, db);
+  const up = (n) => agent.post('/api/attachments').set('X-Filename', n).set('Content-Type', 'image/png').send(Buffer.from('PNG'));
+  const a = (await up('a.png').expect(201)).body;
+  await agent.delete(`/api/attachments/${a.id}`).expect(204);
+  const b = (await up('b.png').expect(201)).body;
+  assert.ok(b.id > a.id);
+});

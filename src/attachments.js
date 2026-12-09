@@ -144,8 +144,12 @@ export function attachmentStore(db, { dir, maxBytes }) {
   async function register({ userId, name, mime, key, size, taskId = null }) {
     const thumb = await makeThumb(key, mime);
     return db.transaction(() => {
-      const info = db.prepare(`INSERT INTO attachments (user_id, name, mime, kind, size, storage_key, width, height, has_thumb)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(userId, name, mime, kindOf(mime), size, key, thumb.width, thumb.height, thumb.has_thumb);
+      // Ids are never reused (migration v7): browsers cache files by id.
+      const last = Number(getSetting(db, 'attachment_last_id') ?? 0);
+      const id = Math.max(last, db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM attachments').get().n) + 1;
+      setSetting(db, 'attachment_last_id', String(id));
+      const info = db.prepare(`INSERT INTO attachments (id, user_id, name, mime, kind, size, storage_key, width, height, has_thumb)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, userId, name, mime, kindOf(mime), size, key, thumb.width, thumb.height, thumb.has_thumb);
       if (taskId) db.prepare('INSERT OR IGNORE INTO task_attachments (task_id, attachment_id) VALUES (?, ?)').run(taskId, info.lastInsertRowid);
       return Number(info.lastInsertRowid);
     })();

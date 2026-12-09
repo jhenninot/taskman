@@ -2,7 +2,7 @@
 import { useEscape } from '../escape.js';
 import { Download, ExternalLink, X } from 'lucide-vue-next';
 import { computed } from 'vue';
-import { fileMeta, fileUrl, openAttachment, previewMode } from '../attachments.js';
+import { fileMeta, fileUrl, openAttachment, previewMode, previewUrl } from '../attachments.js';
 import AttachmentThumb from './AttachmentThumb.vue';
 
 /** Full-screen preview of one attachment (from the task editor). */
@@ -33,7 +33,7 @@ async function open(download) {
       </header>
       <div class="preview-body">
         <img v-if="mode === 'image'" :src="fileUrl(attachment)" :alt="attachment.name" />
-        <iframe v-else-if="mode === 'frame'" :src="fileUrl(attachment)" :title="attachment.name"></iframe>
+        <iframe v-else-if="mode === 'frame'" :src="previewUrl(attachment)" :title="attachment.name"></iframe>
         <div v-else class="preview-none">
           <AttachmentThumb :attachment="attachment" :icon-size="48" />
           <p class="hint">Aperçu non disponible pour ce type de fichier.</p>

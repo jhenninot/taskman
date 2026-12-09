@@ -1,5 +1,6 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
+import { api } from '../api.js';
 import { ExternalLink, FolderInput, Link } from 'lucide-vue-next';
 import { REMINDER_CHOICES, fromLocalInput, toLocalInput } from '../dates.js';
 import { linkLabel } from '../links.js';
@@ -17,6 +18,13 @@ const props = defineProps({
 const emit = defineEmits(['save', 'delete', 'close', 'attachments', 'error']);
 const attachments = ref(null);
 const dropping = ref(false);
+
+/** Picture inserted in the notes: stored as an attachment of the task (linked on save for a new task). */
+async function uploadImage(file) {
+  const a = await api.uploadAttachment(file, props.task.id ?? null);
+  if (props.task.id) attachments.value?.added(a);
+  return `/api/attachments/${a.id}/file`;
+}
 
 /** Files dropped anywhere on the editor go to its attachments. */
 function onDrop(event) {
@@ -117,7 +125,7 @@ function save() {
       </label>
       <div class="field">
         <span class="field-label">Notes</span>
-        <RichTextEditor v-model="form.notes" />
+        <RichTextEditor v-model="form.notes" :upload-image="uploadImage" />
       </div>
       <TaskAttachments ref="attachments" :task-id="task.id ?? null" @count="emit('attachments', $event)" @error="emit('error', $event)" />
       <div class="field">

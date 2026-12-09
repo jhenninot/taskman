@@ -10,6 +10,7 @@ import { appRoutes } from './routes/app.js';
 import { authRoutes } from './routes/auth.js';
 import { clientRoutes } from './routes/clients.js';
 import { emailImportRoutes } from './routes/emailImport.js';
+import { emailViewRoutes } from './routes/emailView.js';
 import { mcpRoutes } from './mcp/http.js';
 import { projectRoutes } from './routes/projects.js';
 import { pushRoutes } from './routes/push.js';
@@ -47,6 +48,7 @@ export function createApp(db, {
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
   app.use('/api/files', publicFileRoutes(db, files));
+  app.use('/api/attachments', requireUser, emailViewRoutes(db, files));
   app.use('/api/attachments', requireUser, attachmentRoutes(db, files));
   app.use('/api/email-import', requireUser, emailImportRoutes(db, files));
   app.use('/api/auth', authRoutes(db, { secureCookies }));

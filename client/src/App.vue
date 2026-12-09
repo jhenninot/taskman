@@ -411,7 +411,9 @@ function emailDone(kind, { task, count, images, skipped }) {
   emailQueue.value.shift();
   if (kind === 'created') tasks.value.push(task);
   const local = tasks.value.find((t) => t.id === task.id);
-  if (local) local.attachment_count = (local.attachment_count ?? 0) + count + images;
+  if (local && (count || images)) {
+    api.attachments({ task_id: task.id }).then((list) => { local.attachment_count = list.length; }).catch(() => {});
+  }
   if (count || images) libraryVersion.value++;
   refreshProjects();
   const what = kind === 'created' ? `Tâche « ${task.title} » créée` : `Email joint à « ${task.title} »`;

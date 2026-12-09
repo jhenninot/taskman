@@ -60,6 +60,7 @@ function onPick(event) {
 
 /** Ctrl+V of a screenshot or copied files anywhere in the editor. Text pastes are left to the fields. */
 function onPaste(event) {
+  if (event.defaultPrevented) return; // already taken by the notes (picture pasted in the text)
   const files = filesFromEvent(event);
   if (!files.length) return;
   event.preventDefault();
@@ -98,7 +99,14 @@ function takePending() {
   return { files: [...pendingFiles.value], linkIds: items.value.map((a) => a.id) };
 }
 
-defineExpose({ addFiles, takePending });
+/** A file uploaded elsewhere for this task (picture inserted in the notes). */
+function added(a) {
+  if (items.value.some((x) => x.id === a.id)) return;
+  items.value.push(a);
+  report();
+}
+
+defineExpose({ addFiles, takePending, added });
 </script>
 
 <template>

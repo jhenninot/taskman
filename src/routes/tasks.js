@@ -30,6 +30,13 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
 
   const serialize = (t) => t && { ...t, done: Boolean(t.done) };
 
+  // Pictures placed in the notes are attachments: keep them linked to the task (the user's own only).
+  const linkImage = db.prepare(`INSERT OR IGNORE INTO task_attachments (task_id, attachment_id)
+    SELECT ?, id FROM attachments WHERE id = ? AND user_id = ?`);
+  const linkNoteImages = (taskId, userId, notes) => {
+    for (const m of (notes ?? '').matchAll(/src="\/api\/attachments\/(\d+)\/file"/g)) linkImage.run(taskId, Number(m[1]), userId);
+  };
+
   const findStage = (projectId, stageId) => {
     const id = Number(stageId);
     const stage = Number.isInteger(id) && db.prepare('SELECT * FROM stages WHERE id = ? AND project_id = ?').get(id, projectId);
@@ -95,6 +102,7 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
         stage_id, position, done, done_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(req.user.id, projectId, title, notes, link, dueAt, reminder, remind_at,
       reminded_at, stage?.id ?? null, stage ? stages.nextTaskPosition(stage.id) : 0, done, done ? new Date().toISOString() : null);
+    linkNoteImages(info.lastInsertRowid, req.user.id, notes);
     res.status(201).json(serialize(get.get(info.lastInsertRowid, req.user.id)));
   });
 
@@ -149,6 +157,7 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
         reminder_minutes = @reminder_minutes, remind_at = @remind_at, reminded_at = @reminded_at,
         done = @done, done_at = @done_at, stage_id = @stage_id, position = @position, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
       WHERE id = @id`).run(next);
+    if (notes !== undefined) linkNoteImages(task.id, req.user.id, next.notes);
     res.json(serialize(get.get(task.id, req.user.id)));
   });
 

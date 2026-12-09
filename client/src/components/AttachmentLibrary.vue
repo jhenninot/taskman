@@ -5,7 +5,7 @@ import {
 import { computed, onMounted, ref, watch } from 'vue';
 import { api } from '../api.js';
 import {
-  KINDS, fileMeta, fileUrl, formatDay, formatSize, openAttachment, previewMode,
+  KINDS, fileMeta, fileUrl, formatDay, formatSize, openAttachment, previewMode, previewUrl,
 } from '../attachments.js';
 import AttachmentThumb from './AttachmentThumb.vue';
 import TaskPicker from './TaskPicker.vue';
@@ -218,7 +218,7 @@ const open = (download) => act(() => openAttachment(selected.value, { download }
       </header>
       <div class="lib-preview">
         <img v-if="previewMode(selected) === 'image'" :src="fileUrl(selected)" :alt="selected.name" />
-        <iframe v-else-if="previewMode(selected) === 'frame'" :key="selected.id" :src="fileUrl(selected)" :title="selected.name"></iframe>
+        <iframe v-else-if="previewMode(selected) === 'frame'" :key="selected.id" :src="previewUrl(selected)" :title="selected.name"></iframe>
         <AttachmentThumb v-else :attachment="selected" :icon-size="48" />
       </div>
       <form v-if="renaming !== null" class="rename" @submit.prevent="rename">

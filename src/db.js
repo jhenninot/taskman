@@ -154,6 +154,13 @@ export const MIGRATIONS = [
   );
   CREATE INDEX task_attachments_file ON task_attachments(attachment_id);
   `,
+  // v7: attachment ids are never reused (a deleted id taken again showed the old picture from the
+  // browser cache, in notes and thumbnails). New ids continue after the highest ever given; the gap
+  // of 1000 skips ids that browsers may still hold from files deleted before this version.
+  (db) => {
+    const max = db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM attachments').get().n;
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('attachment_last_id', ?)").run(String(max ? max + 1000 : 0));
+  },
 ];
 
 export const DEFAULT_STAGES = [

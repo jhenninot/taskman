@@ -561,3 +561,4 @@ button.small { padding: .3rem .6rem; font-size: .85rem; }
 .email-found { max-height: 260px; overflow-y: auto; margin-bottom: .75rem; }
 @media (max-width: 760px) { .email-zones { display: none; } }
 .rich img { max-width: 100%; height: auto; vertical-align: middle; }
+.rte-status { margin: 0; padding: .2rem .5rem; font-size: .8rem; align-self: center; }

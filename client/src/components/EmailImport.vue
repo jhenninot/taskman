@@ -74,6 +74,11 @@ const found = computed(() => {
     .slice(0, 8);
 });
 
+async function uploadImage(file) {
+  const a = await api.uploadAttachment(file);
+  return `/api/attachments/${a.id}/file`;
+}
+
 function switchMode(m) {
   mode.value = m;
   // Attaching: the email itself is what matters, its files are optional. Creating: the reverse.
@@ -153,7 +158,7 @@ async function submit() {
           </div>
           <div class="field">
             <span class="field-label">Notes (corps de l’email)</span>
-            <RichTextEditor v-model="form.notes" />
+            <RichTextEditor v-model="form.notes" :upload-image="uploadImage" />
           </div>
         </template>
 

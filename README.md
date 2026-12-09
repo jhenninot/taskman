@@ -127,6 +127,10 @@ Selon la version d'Outlook :
 - **Outlook classique (Windows)** : glisser directement l'email vers Chrome ou Edge (fichier `.msg`). Taskman demande une copie, l'email reste dans Outlook ;
 - **nouvel Outlook / Outlook sur le web** : le glisser direct vers une page web n'est pas possible (limite de Microsoft). Glissez d'abord l'email sur le bureau (fichier `.eml`), ou *… › Enregistrer sous*, puis déposez le fichier dans Taskman.
 
+Les images du message (bannières, icônes) sont gardées dans les notes. Un email joint (`.msg`/`.eml`) s'ouvre dans l'appli : en-tête, corps et pièces jointes, sans script ni image externe ; « Ouvrir » le télécharge pour Outlook.
+
+Dans l'éditeur de notes, le bouton **Image** (ou coller / glisser une image dans le texte) ajoute une image ; elle est enregistrée comme pièce jointe de la tâche.
+
 Les fichiers `.eml` d'autres messageries (Thunderbird, Apple Mail…) fonctionnent aussi. La taille maximale est celle des pièces jointes (`ATTACHMENT_MAX_MB`).
 
 ## Variables d'environnement
@@ -160,7 +164,7 @@ Toutes les routes sauf `/api/health` et `/api/auth/login` demandent une session,
 - `GET|POST /api/projects` · `PATCH|DELETE /api/projects/:id`
 - `GET|POST /api/projects/:id/stages` · `PUT /api/projects/:id/stages/order` (`{ ids }` des étapes intermédiaires) · `PATCH|DELETE /api/projects/:id/stages/:stageId`
 - `GET /api/tasks?project_id=<id|none>&done=<0|1>&q=<texte>&limit=<n>` · `POST /api/tasks` · `POST /api/tasks/:id/links` (`{ url, title }` : remplit le Lien s'il est vide, sinon ajoute la page sous « Liens » en fin de notes) · `GET|PATCH|DELETE /api/tasks/:id` (`stage_id`, `position` pour le Kanban ; `done` reste synchronisé avec l'étape Terminé)
-- `POST /api/email-import` (fichier `.msg`/`.eml` brut, en-tête `X-Filename`) → titre, notes, pièces jointes et `token` valable 30 min · `POST /api/email-import/:token/attach` (`{ task_id, attachments: [index], original }`) · `DELETE /api/email-import/:token`
+- `POST /api/email-import` (fichier `.msg`/`.eml` brut, en-tête `X-Filename`) → titre, notes, pièces jointes et `token` valable 30 min · `POST /api/email-import/:token/attach` (`{ task_id, attachments: [index], original }`) · `DELETE /api/email-import/:token` · `GET /api/attachments/:id/email` (aperçu d'un email joint) · `GET /api/attachments/:id/email/parts/:index`
 - `GET /api/app/android` · `GET /api/app/android.apk` · `GET /api/app/extension` · `GET /api/app/extension.zip` (dernières versions publiées sur GitHub)
 - `GET|POST /api/tokens` · `DELETE /api/tokens/:id` (jetons API, session obligatoire)
 - `GET /api/push/public-key` · `POST /api/push/subscribe` · `POST /api/push/unsubscribe` · `POST /api/push/test`

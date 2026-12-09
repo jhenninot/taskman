@@ -5,10 +5,14 @@ import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import Image from '@tiptap/extension-image';
 import {
-  Bold, Italic, Underline, Strikethrough, Heading2, Heading3, List, ListOrdered, Quote, Code, Link2, Unlink,
+  Bold, Italic, Underline, Strikethrough, Heading2, Heading3, List, ListOrdered, Quote, Code, Link2, Unlink, ImagePlus,
 } from 'lucide-vue-next';
 
-const props = defineProps({ modelValue: { type: String, default: '' } });
+const props = defineProps({
+  modelValue: { type: String, default: '' },
+  // (file) => Promise<url>: stores a picture (as an attachment) for the notes. No picture button without it.
+  uploadImage: { type: Function, default: null },
+});
 const emit = defineEmits(['update:modelValue']);
 
 const editor = useEditor({
@@ -22,6 +26,16 @@ const editor = useEditor({
     // Pictures kept from an email body (attachments of the task); the server drops any other source.
     Image.configure({ inline: true, allowBase64: false }),
   ],
+  editorProps: {
+    // Pictures pasted or dropped in the notes go into the text (and not to the attachment list).
+    handlePaste: (_view, event) => insertImages(imagesOf(event.clipboardData), event),
+    handleDrop: (view, event) => {
+      const files = imagesOf(event.dataTransfer);
+      if (!files.length || !props.uploadImage) return false;
+      const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+      return insertImages(files, event, pos);
+    },
+  },
   onUpdate: ({ editor: e }) => emit('update:modelValue', e.isEmpty ? '' : e.getHTML()),
 });
 watch(() => props.modelValue, (v) => {
@@ -29,6 +43,36 @@ watch(() => props.modelValue, (v) => {
   if (e && v !== (e.isEmpty ? '' : e.getHTML())) e.commands.setContent(v, { emitUpdate: false });
 });
 onBeforeUnmount(() => editor.value?.destroy());
+
+const imagesOf = (data) => [...(data?.files ?? [])].filter((f) => /^image\/(png|jpe?g|gif|webp|bmp)$/.test(f.type));
+const uploading = ref(0);
+const imageError = ref('');
+function insertImages(files, event, pos) {
+  if (!files.length || !props.uploadImage) return false;
+  event?.preventDefault();
+  event?.stopPropagation();
+  imageError.value = '';
+  (async () => {
+    for (const file of files) {
+      uploading.value++;
+      try {
+        const src = await props.uploadImage(file);
+        const chain = editor.value.chain().focus();
+        (pos != null ? chain.insertContentAt(pos, { type: 'image', attrs: { src, alt: file.name } }) : chain.setImage({ src, alt: file.name })).run();
+      } catch (e) {
+        imageError.value = `${file.name} : ${e.message}`;
+      } finally {
+        uploading.value--;
+      }
+    }
+  })();
+  return true;
+}
+const imageInput = ref(null);
+function pickImages(event) {
+  insertImages(imagesOf(event.target), null);
+  event.target.value = '';
+}
 
 // Link entry happens inline under the toolbar rather than in a browser prompt (blocked in PWAs on iOS).
 const linkOpen = ref(false);
@@ -78,6 +122,14 @@ const isActive = (a) => editor.value?.isActive(...[a].flat());
       <button type="button" class="icon" title="Lien" aria-label="Lien" :aria-pressed="isActive('link')" @mousedown.prevent @click="openLink">
         <Link2 :size="17" />
       </button>
+      <button
+        v-if="uploadImage" type="button" class="icon" title="Image" aria-label="Insérer une image"
+        :disabled="uploading > 0" @mousedown.prevent @click="imageInput.click()"
+      >
+        <ImagePlus :size="17" />
+      </button>
+      <input v-if="uploadImage" ref="imageInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden @change="pickImages" />
+      <span v-if="uploading" class="hint rte-status">Envoi de l’image…</span>
       <button v-if="isActive('link')" type="button" class="icon" title="Retirer le lien" aria-label="Retirer le lien" @click="editor.chain().focus().unsetLink().run()">
         <Unlink :size="17" />
       </button>
@@ -86,6 +138,7 @@ const isActive = (a) => editor.value?.isActive(...[a].flat());
       <input v-model="linkUrl" type="text" inputmode="url" placeholder="https://…" aria-label="Adresse du lien" @keydown.enter.prevent="applyLink" @keydown.esc.prevent="linkOpen = false" />
       <button type="button" class="primary" @click="applyLink">OK</button>
     </div>
+    <p v-if="imageError" class="error rte-status">{{ imageError }}</p>
     <EditorContent :editor="editor" class="rte-body rich" />
   </div>
 </template>

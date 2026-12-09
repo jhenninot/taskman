@@ -1,4 +1,4 @@
-import { File, FileArchive, FileCode, FileSpreadsheet, FileText, Image } from 'lucide-vue-next';
+import { File, FileArchive, FileCode, FileSpreadsheet, FileText, Image, Mail } from 'lucide-vue-next';
 import { reactive } from 'vue';
 import { api } from './api.js';
 import { isNative, nativeCall } from './native.js';
@@ -15,6 +15,7 @@ export const extOf = (name) => (/\.([a-z0-9]{1,8})$/i.exec(name ?? '')?.[1] ?? '
 /** Tile look for a file without thumbnail: { icon, bg, fg, label }. */
 export function fileLook(a) {
   const ext = extOf(a.name);
+  if (/^(MSG|EML)$/.test(ext) || ['message/rfc822', 'application/vnd.ms-outlook'].includes(a.mime)) return { icon: Mail, bg: '#e0f2fe', fg: '#0369a1', label: ext || 'EMAIL' };
   if (a.kind === 'pdf') return { icon: FileText, bg: '#fee2e2', fg: '#b91c1c', label: 'PDF' };
   if (a.kind === 'image') return { icon: Image, bg: '#e0e7ff', fg: '#4338ca', label: ext || 'IMAGE' };
   if (/^(XLSX?|ODS|CSV)$/.test(ext)) return { icon: FileSpreadsheet, bg: '#dcfce7', fg: '#15803d', label: ext };
@@ -40,8 +41,14 @@ export const fileMeta = (a) => `${TYPE_LABELS[a.kind] || extOf(a.name) || 'Fichi
 export const fileUrl = (a, download = false) => `/api/attachments/${a.id}/file${download ? '?download=1' : ''}`;
 export const thumbUrl = (a) => `/api/attachments/${a.id}/thumb`;
 
+export const isEmail = (a) => ['message/rfc822', 'application/vnd.ms-outlook'].includes(a.mime) || /\.(msg|eml)$/i.test(a.name ?? '');
+
+/** What the frame of the preview loads: emails are shown as a page (header, body, attachments). */
+export const previewUrl = (a) => (isEmail(a) ? `/api/attachments/${a.id}/email` : fileUrl(a));
+
 /** What the preview can show inside the app. */
 export function previewMode(a) {
+  if (isEmail(a)) return 'frame';
   if (a.kind === 'image' && a.has_thumb && a.mime !== 'image/svg+xml' && !/hei[cf]|tiff/.test(a.mime)) return 'image';
   if (a.kind === 'pdf') return isNative() ? 'none' : 'frame';
   if (/^text\/|json|xml/.test(a.mime) && !/html|svg/.test(a.mime)) return 'frame';
