@@ -1,0 +1,308 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue';
+import { api, setUnauthorizedHandler } from './api.js';
+import { dayDiff, formatDue } from './dates.js';
+import { syncPush } from './push.js';
+import LoginView from './components/LoginView.vue';
+import ProjectEditor from './components/ProjectEditor.vue';
+import SettingsPanel from './components/SettingsPanel.vue';
+import TaskEditor from './components/TaskEditor.vue';
+
+const DEFAULT_REMINDER = 60;
+
+const user = ref(undefined); // undefined = loading, null = logged out
+const projects = ref([]);
+const tasks = ref([]);
+const view = ref('today');
+const quickTitle = ref('');
+const editingTask = ref(null);
+const editingProject = ref(null);
+const showSettings = ref(false);
+const menuOpen = ref(false);
+const toast = ref('');
+let pendingTaskId = null;
+
+setUnauthorizedHandler(() => { user.value = null; });
+
+function notify(msg) {
+  toast.value = msg;
+  setTimeout(() => { if (toast.value === msg) toast.value = ''; }, 3500);
+}
+
+async function guard(fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e.status !== 401) notify(e.message);
+  }
+}
+
+async function load() {
+  const [p, t] = await Promise.all([api.projects(), api.tasks()]);
+  projects.value = p;
+  tasks.value = t;
+  openPendingTask();
+}
+
+function openPendingTask() {
+  if (!pendingTaskId) return;
+  const task = tasks.value.find((t) => t.id === pendingTaskId);
+  pendingTaskId = null;
+  if (task) editingTask.value = task;
+}
+
+function takeTaskFromUrl(url) {
+  const id = Number(new URL(url, location.origin).searchParams.get('task'));
+  if (id) {
+    pendingTaskId = id;
+    history.replaceState(null, '', '/');
+  }
+}
+
+onMounted(async () => {
+  takeTaskFromUrl(location.href);
+  navigator.serviceWorker?.addEventListener('message', (event) => {
+    if (event.data?.type === 'open-url') {
+      takeTaskFromUrl(event.data.url);
+      if (user.value) guard(load);
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (editingTask.value) editingTask.value = null;
+    else if (editingProject.value) editingProject.value = null;
+    else if (showSettings.value) showSettings.value = false;
+    else menuOpen.value = false;
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && user.value) guard(load);
+  });
+  try {
+    user.value = (await api.me()).user;
+    await load();
+    syncPush();
+  } catch {
+    user.value = null;
+  }
+});
+
+async function onLoggedIn(u) {
+  user.value = u;
+  await guard(load);
+  syncPush();
+}
+
+async function logout() {
+  await guard(() => api.logout());
+  showSettings.value = false;
+  user.value = null;
+  tasks.value = [];
+  projects.value = [];
+}
+
+const projectById = computed(() => Object.fromEntries(projects.value.map((p) => [p.id, p])));
+const open = computed(() => tasks.value.filter((t) => !t.done));
+const overdue = (t) => t.due_at && new Date(t.due_at) < new Date();
+
+const views = computed(() => [
+  { key: 'today', label: 'Aujourd’hui', count: open.value.filter((t) => t.due_at && dayDiff(t.due_at) <= 0).length },
+  { key: 'upcoming', label: 'À venir', count: open.value.filter((t) => t.due_at && dayDiff(t.due_at) > 0).length },
+  { key: 'inbox', label: 'Sans projet', count: open.value.filter((t) => !t.project_id).length },
+  { key: 'all', label: 'Toutes', count: open.value.length },
+  { key: 'done', label: 'Terminées', count: null },
+]);
+
+const title = computed(() => {
+  if (typeof view.value === 'number') return projectById.value[view.value]?.name ?? '';
+  return views.value.find((v) => v.key === view.value)?.label ?? '';
+});
+
+const visible = computed(() => {
+  const v = view.value;
+  if (typeof v === 'number') return tasks.value.filter((t) => t.project_id === v);
+  switch (v) {
+    case 'today': return open.value.filter((t) => t.due_at && dayDiff(t.due_at) <= 0);
+    case 'upcoming': return open.value.filter((t) => t.due_at && dayDiff(t.due_at) > 0);
+    case 'inbox': return open.value.filter((t) => !t.project_id);
+    case 'done': return tasks.value.filter((t) => t.done).sort((a, b) => (b.done_at ?? '').localeCompare(a.done_at ?? ''));
+    default: return open.value;
+  }
+});
+
+const overdueCount = computed(() => open.value.filter(overdue).length);
+
+function select(v) {
+  view.value = v;
+  menuOpen.value = false;
+}
+
+/** Default due date for tasks added from "Aujourd'hui": 18:00, or the next hour when it is later. */
+function todayDue() {
+  const d = new Date();
+  if (d.getHours() < 17) d.setHours(18, 0, 0, 0);
+  else d.setHours(Math.min(d.getHours() + 1, 23), d.getHours() >= 23 ? 59 : 0, 0, 0);
+  return d.toISOString();
+}
+
+async function quickAdd() {
+  const title = quickTitle.value.trim();
+  if (!title) return;
+  const body = { title };
+  if (typeof view.value === 'number') body.project_id = view.value;
+  if (view.value === 'today') body.due_at = todayDue();
+  await guard(async () => {
+    const task = await api.createTask(body);
+    tasks.value.push(task);
+    quickTitle.value = '';
+  });
+}
+
+async function toggle(task) {
+  await guard(async () => {
+    const updated = await api.updateTask(task.id, { done: !task.done });
+    Object.assign(task, updated);
+    refreshProjects();
+  });
+}
+
+function newTask() {
+  editingTask.value = {
+    project_id: typeof view.value === 'number' ? view.value : null,
+    due_at: view.value === 'today' ? todayDue() : null,
+  };
+}
+
+async function saveTask(data) {
+  const current = editingTask.value;
+  await guard(async () => {
+    if (current.id) {
+      const updated = await api.updateTask(current.id, data);
+      Object.assign(tasks.value.find((t) => t.id === current.id), updated);
+    } else {
+      tasks.value.push(await api.createTask(data));
+    }
+    editingTask.value = null;
+    refreshProjects();
+  });
+}
+
+async function deleteTask() {
+  const current = editingTask.value;
+  if (!confirm(`Supprimer « ${current.title} » ?`)) return;
+  await guard(async () => {
+    await api.deleteTask(current.id);
+    tasks.value = tasks.value.filter((t) => t.id !== current.id);
+    editingTask.value = null;
+    refreshProjects();
+  });
+}
+
+async function refreshProjects() {
+  projects.value = await api.projects().catch(() => projects.value);
+}
+
+async function saveProject(data) {
+  const current = editingProject.value;
+  await guard(async () => {
+    if (current.id) await api.updateProject(current.id, data);
+    else view.value = (await api.createProject(data)).id;
+    editingProject.value = null;
+    await refreshProjects();
+  });
+}
+
+async function deleteProject() {
+  const current = editingProject.value;
+  if (!confirm(`Supprimer le projet « ${current.name} » et toutes ses tâches ?`)) return;
+  await guard(async () => {
+    await api.deleteProject(current.id);
+    tasks.value = tasks.value.filter((t) => t.project_id !== current.id);
+    editingProject.value = null;
+    view.value = 'today';
+    await refreshProjects();
+  });
+}
+</script>
+
+<template>
+  <div v-if="user === undefined" class="splash">Chargement…</div>
+  <LoginView v-else-if="user === null" @logged-in="onLoggedIn" />
+  <div v-else class="layout" :class="{ 'menu-open': menuOpen }">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/icon.svg" alt="" width="28" height="28" />
+        <span>Taskman</span>
+      </div>
+      <nav>
+        <button
+          v-for="v in views" :key="v.key" class="nav-item" :class="{ active: view === v.key }"
+          @click="select(v.key)"
+        >
+          <span>{{ v.label }}</span>
+          <span v-if="v.key === 'today' && overdueCount" class="badge danger" :title="`${overdueCount} en retard`">{{ v.count }}</span>
+          <span v-else-if="v.count" class="badge">{{ v.count }}</span>
+        </button>
+        <div class="nav-title">
+          <span>Projets</span>
+          <button class="icon" title="Nouveau projet" aria-label="Nouveau projet" @click="editingProject = {}">＋</button>
+        </div>
+        <button
+          v-for="p in projects" :key="p.id" class="nav-item" :class="{ active: view === p.id }"
+          @click="select(p.id)"
+        >
+          <span><i class="dot" :style="{ background: p.color }"></i>{{ p.name }}</span>
+          <span v-if="p.open_count" class="badge">{{ p.open_count }}</span>
+        </button>
+      </nav>
+      <button class="nav-item settings" @click="showSettings = true; menuOpen = false">⚙︎ Réglages</button>
+    </aside>
+    <div class="scrim" @click="menuOpen = false"></div>
+
+    <main class="content">
+      <header class="topbar">
+        <button class="icon menu" aria-label="Menu" @click="menuOpen = !menuOpen">☰</button>
+        <h1>{{ title }}</h1>
+        <button
+          v-if="typeof view === 'number'" class="icon" title="Modifier le projet" aria-label="Modifier le projet"
+          @click="editingProject = projectById[view]"
+        >✎</button>
+        <span class="spacer"></span>
+        <button class="primary" @click="newTask">＋ Tâche</button>
+      </header>
+
+      <form v-if="view !== 'done'" class="quick-add" @submit.prevent="quickAdd">
+        <input v-model="quickTitle" placeholder="Ajouter une tâche… (Entrée)" maxlength="500" />
+      </form>
+
+      <ul class="tasks">
+        <li v-for="t in visible" :key="t.id" class="task" :class="{ done: t.done }">
+          <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="toggle(t)" />
+          <button class="task-body" @click="editingTask = t">
+            <span class="task-title">{{ t.title }}</span>
+            <span class="meta">
+              <span v-if="t.due_at" class="due" :class="{ late: !t.done && overdue(t) }">
+                {{ formatDue(t.due_at) }}<template v-if="t.reminder_minutes !== null && !t.done"> · 🔔</template>
+              </span>
+              <span v-if="t.project_id && typeof view !== 'number'" class="project">
+                <i class="dot" :style="{ background: projectById[t.project_id]?.color }"></i>{{ projectById[t.project_id]?.name }}
+              </span>
+              <span v-if="t.notes" class="notes">{{ t.notes }}</span>
+            </span>
+          </button>
+        </li>
+        <li v-if="!visible.length" class="empty">Rien ici 🎉</li>
+      </ul>
+    </main>
+
+    <TaskEditor
+      v-if="editingTask" :key="editingTask.id ?? 'new'" :task="editingTask" :projects="projects"
+      :default-reminder="DEFAULT_REMINDER" @save="saveTask" @delete="deleteTask" @close="editingTask = null"
+    />
+    <ProjectEditor
+      v-if="editingProject" :project="editingProject"
+      @save="saveProject" @delete="deleteProject" @close="editingProject = null"
+    />
+    <SettingsPanel v-if="showSettings" :user="user" @close="showSettings = false" @logout="logout" />
+    <div v-if="toast" class="toast" role="status">{{ toast }}</div>
+  </div>
+</template>

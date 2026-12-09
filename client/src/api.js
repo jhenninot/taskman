@@ -1,0 +1,47 @@
+export class ApiError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+let onUnauthorized = () => {};
+export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
+
+async function call(method, url, body) {
+  const res = await fetch(`/api${url}`, {
+    method,
+    credentials: 'same-origin',
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 && !url.startsWith('/auth/login')) onUnauthorized();
+    throw new ApiError(res.status, data.error || `Erreur ${res.status}`);
+  }
+  return data;
+}
+
+export const api = {
+  me: () => call('GET', '/auth/me'),
+  login: (username, password) => call('POST', '/auth/login', { username, password }),
+  logout: () => call('POST', '/auth/logout'),
+  changePassword: (currentPassword, newPassword) => call('POST', '/auth/password', { currentPassword, newPassword }),
+
+  projects: () => call('GET', '/projects'),
+  createProject: (p) => call('POST', '/projects', p),
+  updateProject: (id, p) => call('PATCH', `/projects/${id}`, p),
+  deleteProject: (id) => call('DELETE', `/projects/${id}`),
+
+  tasks: () => call('GET', '/tasks'),
+  createTask: (t) => call('POST', '/tasks', t),
+  updateTask: (id, t) => call('PATCH', `/tasks/${id}`, t),
+  deleteTask: (id) => call('DELETE', `/tasks/${id}`),
+
+  pushKey: () => call('GET', '/push/public-key'),
+  pushSubscribe: (sub) => call('POST', '/push/subscribe', sub),
+  pushUnsubscribe: (endpoint) => call('POST', '/push/unsubscribe', { endpoint }),
+  pushTest: () => call('POST', '/push/test'),
+};

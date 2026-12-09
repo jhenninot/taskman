@@ -1,0 +1,16 @@
+services:
+  taskman:
+    build: .
+    image: taskman:latest
+    container_name: taskman
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      TZ: Europe/Paris
+    volumes:
+      - taskman-data:/data
+
+volumes:
+  taskman-data:

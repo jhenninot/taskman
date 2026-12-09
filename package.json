@@ -1,0 +1,27 @@
+{
+  "name": "taskman",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Gestionnaire de tâches auto-hébergé (Express + SQLite + Vue 3 PWA)",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "build:client": "npm --prefix client run build"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^12.4.1",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "supertest": "^7.1.4"
+  }
+}
