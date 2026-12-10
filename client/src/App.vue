@@ -689,7 +689,7 @@ async function deleteProject() {
     </div>
     <EmailImport
       v-if="emailQueue.length" :key="emailQueue[0].id" :file="emailQueue[0].file" :mode="emailQueue[0].mode"
-      :task="emailQueue[0].task" :tasks="tasks" :projects="projects" :project-id="currentProject?.id ?? null"
+      :task="emailQueue[0].task" :tasks="tasks" :projects="projects" :clients="clients" :project-id="currentProject?.id ?? null"
       @created="emailDone('created', $event)" @attached="emailDone('attached', $event)" @close="emailQueue.shift()"
     />
     <ProjectEditor

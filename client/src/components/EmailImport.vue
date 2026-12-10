@@ -7,6 +7,7 @@ import { readEmail } from '../email.js';
 import { useEscape } from '../escape.js';
 import { fileLook, formatSize } from '../attachments.js';
 import RichTextEditor from './RichTextEditor.vue';
+import ProjectOptions from './ProjectOptions.vue';
 import CriteriaPill from './CriteriaPill.vue';
 import { IMPORTANCES, PRIORITIES } from '../priorityUi.js';
 
@@ -20,6 +21,7 @@ const props = defineProps({
   task: { type: Object, default: null }, // task it was dropped on
   tasks: { type: Array, required: true },
   projects: { type: Array, required: true },
+  clients: { type: Array, default: () => [] },
   projectId: { type: Number, default: null }, // project shown when it was dropped
 });
 const emit = defineEmits(['created', 'attached', 'close']);
@@ -151,7 +153,7 @@ async function submit() {
               Projet
               <select v-model="form.project_id" @change="form.stage_id = null">
                 <option :value="null">Sans projet</option>
-                <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+                <ProjectOptions :projects="projects" :clients="clients" />
               </select>
             </label>
             <label v-if="stages.length">

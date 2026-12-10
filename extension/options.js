@@ -1,4 +1,5 @@
 import { api, getConfig, normalizeServer, originPattern } from './lib/api.js';
+import { fillProjectSelect } from './lib/projects.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -9,8 +10,8 @@ function message(text, kind) {
 }
 
 async function loadProjects(cfg, selected) {
-  const projects = await api(cfg, 'GET', '/projects');
-  $('project').replaceChildren(new Option('Sans projet', ''), ...projects.map((p) => new Option(p.name, String(p.id))));
+  const [projects, clients] = await Promise.all([api(cfg, 'GET', '/projects'), api(cfg, 'GET', '/clients').catch(() => [])]);
+  fillProjectSelect($('project'), projects, clients);
   if (selected && projects.some((p) => String(p.id) === String(selected))) $('project').value = String(selected);
 }
 

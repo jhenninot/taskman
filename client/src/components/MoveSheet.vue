@@ -26,6 +26,10 @@ const groups = computed(() => (props.clients.length
       <span class="grab" aria-hidden="true"></span>
       <h2>Déplacer <span v-if="title" class="move-title">« {{ title }} »</span> vers</h2>
       <div class="move-list">
+        <button type="button" class="move-row none" :disabled="current === null" @click="emit('pick', null)">
+          <Ban :size="15" aria-hidden="true" /><span>Sans projet</span>
+          <Check v-if="current === null" :size="16" aria-label="Actuel" />
+        </button>
         <template v-for="g in groups" :key="g.client === undefined ? 'flat' : (g.client?.id ?? 'none')">
           <h3 v-if="g.client !== undefined" class="move-group">
             <i v-if="g.client" class="dot" :style="{ background: g.client.color }"></i>{{ g.client?.name ?? 'Sans client' }}
@@ -38,10 +42,6 @@ const groups = computed(() => (props.clients.length
             <Check v-if="p.id === current" :size="16" aria-label="Projet actuel" />
           </button>
         </template>
-        <button type="button" class="move-row none" :disabled="current === null" @click="emit('pick', null)">
-          <Ban :size="15" aria-hidden="true" /><span>Sans projet</span>
-          <Check v-if="current === null" :size="16" aria-label="Actuel" />
-        </button>
       </div>
       <div class="actions"><span class="spacer"></span><button type="button" @click="emit('close')">Fermer</button></div>
     </div>

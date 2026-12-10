@@ -1,4 +1,5 @@
 import { api, getConfig, isWebUrl, quoteToHtml } from './lib/api.js';
+import { fillProjectSelect } from './lib/projects.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (el, on = true) => { el.hidden = !on; };
@@ -75,19 +76,7 @@ $('tab-attach').addEventListener('click', () => setTab('attach'));
 // ---------- Nouvelle tâche ----------
 function fillProjects(preferred) {
   const sel = $('project');
-  sel.replaceChildren(new Option('Sans projet', ''));
-  const groups = new Map();
-  for (const p of projects) {
-    const client = p.client_id ? clients.get(p.client_id) : null;
-    const key = client && !client.archived ? client.name : '';
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(p);
-  }
-  const keys = [...groups.keys()].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b, 'fr')));
-  for (const key of keys) {
-    const parent = key ? sel.appendChild(Object.assign(document.createElement('optgroup'), { label: key })) : sel;
-    for (const p of groups.get(key)) parent.appendChild(new Option(p.name, String(p.id)));
-  }
+  fillProjectSelect(sel, projects, [...clients.values()]);
   if (preferred && projects.some((p) => String(p.id) === String(preferred))) sel.value = String(preferred);
   fillStages();
 }

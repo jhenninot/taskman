@@ -385,7 +385,7 @@ div.update-banner { cursor: default; }
 .move-row:hover:not(:disabled) { background: var(--accent-soft); }
 .move-row span { flex: 1; }
 .move-row:disabled { color: var(--muted); }
-.move-row.none { gap: .5rem; margin-top: .4rem; }
+.move-row.none { gap: .5rem; margin-bottom: .4rem; }
 @media (max-width: 760px) {
   .drop-dock {
     display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; background: var(--surface);

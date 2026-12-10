@@ -10,6 +10,7 @@ import {
 } from '../attachments.js';
 import AttachmentThumb from './AttachmentThumb.vue';
 import TaskPicker from './TaskPicker.vue';
+import ProjectOptions from './ProjectOptions.vue';
 
 const props = defineProps({
   tasks: { type: Array, required: true },
@@ -301,7 +302,7 @@ const open = (download) => act(() => openAttachment(selected.value, { download }
         </select>
         <select v-model="project" aria-label="Projet">
           <option value="all">Tous les projets</option>
-          <option v-for="p in projectsShown" :key="p.id" :value="p.id">{{ p.name }}</option>
+          <ProjectOptions :projects="projectsShown" :clients="typeof client === 'number' ? [] : clients" />
           <option value="none">Tâches sans projet</option>
         </select>
         <select v-model="sort" aria-label="Tri">

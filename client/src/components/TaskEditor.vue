@@ -5,6 +5,7 @@ import { ExternalLink, FolderInput, Link, Maximize2, Minimize2, RotateCcw, X } f
 import { REMINDER_CHOICES, fromLocalInput, toLocalInput } from '../dates.js';
 import { linkLabel } from '../links.js';
 import MoveSheet from './MoveSheet.vue';
+import ProjectOptions from './ProjectOptions.vue';
 import RichTextEditor from './RichTextEditor.vue';
 import TaskAttachments from './TaskAttachments.vue';
 import { filesFromEvent, hasFiles } from '../attachments.js';
@@ -195,7 +196,7 @@ function save() {
         <span class="project-field">
           <select id="task-project" v-model="form.project_id">
             <option :value="null">Sans projet</option>
-            <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+            <ProjectOptions :projects="projects" :clients="clients" />
           </select>
           <button v-if="!isNew" type="button" class="with-icon" @click="showMove = true">
             <FolderInput :size="16" aria-hidden="true" />Déplacer vers…
