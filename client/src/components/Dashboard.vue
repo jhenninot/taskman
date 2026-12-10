@@ -9,6 +9,7 @@ import { formatDue } from '../dates.js';
 import { filterByClient, groupByClient } from '../clients.js';
 import { byPriorityThenDue, stageColor, summarize } from '../dashboard.js';
 import TaskLink from './TaskLink.vue';
+import TaskInfo from './TaskInfo.vue';
 import { fileDrag } from '../attachments.js';
 import { dropClass, vTaskDrag } from '../taskDrag.js';
 import { isUrgent } from '../priority.js';
@@ -108,21 +109,7 @@ const groups = computed(() => [
           <ul v-if="toHandle.length" class="tasks">
             <li v-for="t in shownTodo" :key="t.id" v-task-drag="t" class="task" :class="{ urgent: isUrgent(t), 'file-hot': fileDrag.over === t.id }" :data-file-task="t.id">
               <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="emit('toggle', t)" />
-              <button class="task-body" @click="emit('open', t)">
-                <span class="task-title"><PriorityIcon :task="t" />{{ t.title }}</span>
-                <span class="meta">
-                  <ImportanceBadge :task="t" />
-                  <span v-if="t.due_at" class="due" :class="{ late: new Date(t.due_at) < new Date() }">
-                    <Clock :size="14" aria-hidden="true" />{{ formatDue(t.due_at) }}
-                    <Bell v-if="t.reminder_minutes !== null" :size="14" aria-label="Rappel actif" />
-                  </span>
-                  <span v-if="t.project_id" class="project">
-                    <i class="dot" :style="{ background: projectById[t.project_id]?.color }"></i><template v-if="clientOf(t)">{{ clientOf(t).name }} · </template>{{ projectById[t.project_id]?.name }}
-                  </span>
-                </span>
-              </button>
-              <span v-if="t.attachment_count" class="attach-count"><Paperclip :size="13" aria-hidden="true" />{{ t.attachment_count }}</span>
-              <TaskLink :href="t.link" />
+              <TaskInfo :task="t" :project-by-id="projectById" :client-by-id="clientById" @open="emit('open', t)" />
             </li>
           </ul>
           <p v-else class="empty small"><PartyPopper :size="28" aria-hidden="true" /><span>Rien d’urgent cette semaine</span></p>
@@ -177,18 +164,7 @@ const groups = computed(() => [
           <ul v-if="s.inbox.length" class="tasks">
             <li v-for="t in s.inbox.slice(0, INBOX_LIMIT)" :key="t.id" v-task-drag="t" class="task" :class="{ urgent: isUrgent(t), 'file-hot': fileDrag.over === t.id }" :data-file-task="t.id">
               <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="emit('toggle', t)" />
-              <button class="task-body" @click="emit('open', t)">
-                <span class="task-title"><PriorityIcon :task="t" />{{ t.title }}</span>
-                <span v-if="t.due_at || t.importance !== 'none'" class="meta">
-                  <ImportanceBadge :task="t" />
-                  <span v-if="t.due_at" class="due" :class="{ late: new Date(t.due_at) < new Date() }">
-                    <Clock :size="14" aria-hidden="true" />{{ formatDue(t.due_at) }}
-                    <Bell v-if="t.reminder_minutes !== null" :size="14" aria-label="Rappel actif" />
-                  </span>
-                </span>
-              </button>
-              <span v-if="t.attachment_count" class="attach-count"><Paperclip :size="13" aria-hidden="true" />{{ t.attachment_count }}</span>
-              <TaskLink :href="t.link" />
+              <TaskInfo :task="t" :project-by-id="projectById" :client-by-id="clientById" @open="emit('open', t)" />
             </li>
           </ul>
           <p v-else class="hint">Aucune tâche hors projet.</p>
@@ -232,21 +208,7 @@ const groups = computed(() => [
         <ul class="tasks">
           <li v-for="t in g.tasks" :key="t.id" v-task-drag="t" class="task" :class="{ urgent: isUrgent(t), 'file-hot': fileDrag.over === t.id }" :data-file-task="t.id">
             <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="emit('toggle', t)" />
-            <button class="task-body" @click="emit('open', t)">
-              <span class="task-title"><PriorityIcon :task="t" />{{ t.title }}</span>
-              <span v-if="t.due_at || t.project_id || t.importance !== 'none'" class="meta">
-                <ImportanceBadge :task="t" />
-                <span v-if="t.due_at" class="due" :class="{ late: g.key === 'late' }">
-                  <Clock :size="14" aria-hidden="true" />{{ formatDue(t.due_at) }}
-                  <Bell v-if="t.reminder_minutes !== null" :size="14" aria-label="Rappel actif" />
-                </span>
-                <span v-if="t.project_id" class="project">
-                  <i class="dot" :style="{ background: projectById[t.project_id]?.color }"></i><template v-if="clientOf(t)">{{ clientOf(t).name }} · </template>{{ projectById[t.project_id]?.name }}
-                </span>
-              </span>
-            </button>
-            <span v-if="t.attachment_count" class="attach-count"><Paperclip :size="13" aria-hidden="true" />{{ t.attachment_count }}</span>
-            <TaskLink :href="t.link" />
+            <TaskInfo :task="t" :project-by-id="projectById" :client-by-id="clientById" @open="emit('open', t)" />
           </li>
         </ul>
       </section>

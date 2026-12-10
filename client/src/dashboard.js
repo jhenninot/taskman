@@ -59,3 +59,12 @@ export function stageColor(color, stage, index, stages) {
   const steps = Math.max(stages.length - 2, 1);
   return `color-mix(in srgb, ${color} ${100 - Math.round((Math.min(index, steps) / steps) * 60)}%, white)`;
 }
+
+/** Stage of a task within its project (for the cards): stage, position, stage count and colour. Null without project/stage. */
+export function stageOf(task, project) {
+  const stages = project?.stages ?? [];
+  const index = stages.findIndex((s) => s.id === task.stage_id);
+  if (index < 0) return null;
+  const stage = stages[index];
+  return { id: stage.id, name: stage.name, kind: stage.kind, index, total: stages.length, color: stageColor(project.color, stage, index, stages) };
+}

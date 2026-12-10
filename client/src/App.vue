@@ -22,6 +22,7 @@ import ProjectEditor from './components/ProjectEditor.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
 import TaskEditor from './components/TaskEditor.vue';
 import TaskLink from './components/TaskLink.vue';
+import TaskInfo from './components/TaskInfo.vue';
 import DragLayer from './components/DragLayer.vue';
 import { drag, dropClass, onTaskDrop, vTaskDrag } from './taskDrag.js';
 import { notesPreview } from './links.js';
@@ -651,22 +652,7 @@ async function deleteProject() {
           :data-file-task="t.id"
         >
           <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="toggle(t)" />
-          <button class="task-body" @click="editingTask = t">
-            <span class="task-title"><PriorityIcon :task="t" />{{ t.title }}</span>
-            <span class="meta">
-              <ImportanceBadge :task="t" />
-              <span v-if="t.due_at" class="due" :class="{ late: !t.done && overdue(t) }">
-                <Clock :size="14" aria-hidden="true" />{{ formatDue(t.due_at) }}
-                <Bell v-if="t.reminder_minutes !== null && !t.done" :size="14" aria-label="Rappel actif" />
-              </span>
-              <span v-if="t.attachment_count" class="attach-count" :title="`${t.attachment_count} pièce(s) jointe(s)`"><Paperclip :size="13" aria-hidden="true" />{{ t.attachment_count }}</span>
-              <span v-if="t.project_id && typeof view !== 'number'" class="project">
-                <i class="dot" :style="{ background: projectById[t.project_id]?.color }"></i>{{ projectById[t.project_id]?.name }}
-              </span>
-              <span v-if="t.notes" class="notes">{{ notesPreview(t.notes) }}</span>
-            </span>
-          </button>
-          <TaskLink :href="t.link" />
+          <TaskInfo :task="t" :project-by-id="projectById" :client-by-id="clientById" :show-project="typeof view !== 'number'" show-notes @open="editingTask = t" />
         </li>
         <li v-if="!visible.length" class="empty"><PartyPopper :size="36" aria-hidden="true" /><span>{{ filtering && viewTasks.length ? 'Aucune tâche pour ces filtres' : 'Rien ici' }}</span></li>
       </ul>
