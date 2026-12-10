@@ -65,3 +65,13 @@ test('summarize : listes du tableau de bord triées par priorité décroissante 
   assert.deepEqual(s.buckets.today.map((t) => t.title), ['immédiate', 'haute', 'moyenne', 'basse tôt']);
   assert.deepEqual(s.inbox.map((t) => t.title), ['immédiate', 'haute', 'haute sans date', 'moyenne', 'basse tôt']);
 });
+
+test('stageOf donne l’étape d’une tâche, sa position et sa couleur', async () => {
+  const { stageOf } = await import('../client/src/dashboard.js');
+  const project = { color: '#2563eb', stages: [{ id: 1, name: 'Todo', kind: 'todo' }, { id: 2, name: 'En cours', kind: 'middle' }, { id: 3, name: 'Terminé', kind: 'done' }] };
+  const s = stageOf({ stage_id: 2 }, project);
+  assert.deepEqual({ name: s.name, kind: s.kind, index: s.index, total: s.total }, { name: 'En cours', kind: 'middle', index: 1, total: 3 });
+  assert.equal(stageOf({ stage_id: 3 }, project).color, '#22c55e');
+  assert.equal(stageOf({ stage_id: null }, project), null);
+  assert.equal(stageOf({ stage_id: 2 }, null), null);
+});

@@ -1,13 +1,11 @@
 <script setup>
-import PriorityIcon from './components/PriorityIcon.vue';
-import ImportanceBadge from './components/ImportanceBadge.vue';
 import {
-  Bell, Building2, CalendarDays, ChevronDown, ChevronRight, CalendarRange, CircleCheck, Clock, Inbox, LayoutDashboard, LayoutGrid, List, ListTodo, Menu, PartyPopper, Pencil, Plus,
+  Building2, CalendarDays, ChevronDown, ChevronRight, CalendarRange, CircleCheck, Inbox, LayoutDashboard, LayoutGrid, List, ListTodo, Menu, PartyPopper, Pencil, Plus,
   Settings, SquareKanban, Sun, Download, X, Paperclip, MailPlus,
 } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
 import { api, setUnauthorizedHandler } from './api.js';
-import { dayDiff, formatDue } from './dates.js';
+import { dayDiff } from './dates.js';
 import { syncPush } from './push.js';
 import { groupByClient } from './clients.js';
 import { fileDrag, installFileDrop } from './attachments.js';
@@ -21,11 +19,9 @@ import LoginView from './components/LoginView.vue';
 import ProjectEditor from './components/ProjectEditor.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
 import TaskEditor from './components/TaskEditor.vue';
-import TaskLink from './components/TaskLink.vue';
 import TaskInfo from './components/TaskInfo.vue';
 import DragLayer from './components/DragLayer.vue';
 import { drag, dropClass, onTaskDrop, vTaskDrag } from './taskDrag.js';
-import { notesPreview } from './links.js';
 import { byPriority, isUrgent, matchesFilter } from './priority.js';
 import { IMPORTANCES, PRIORITIES } from './priorityUi.js';
 import { ANDROID_APK_URL, isAndroidBrowser, isNative, nativeCall, nativeSync, sharedTaskDraft } from './native.js';

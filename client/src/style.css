@@ -656,13 +656,13 @@ button.danger-fill { background: var(--danger); border-color: var(--danger); col
 .stage-steps { display: inline-flex; gap: 2px; margin-left: .15rem; }
 .stage-steps i { width: .55rem; height: .3rem; border-radius: 2px; background: var(--border); }
 .stage-steps i.on { background: var(--stage); }
-.lay-B .meta.context, .lay-C .meta.context { font-size: .76rem; }
-.lay-C { position: relative; }
-.lay-C .task-title { padding-right: 9rem; }
-.lay-C .stage-pill.corner { position: absolute; top: 0; right: 0; }
+.task-body .meta.context { font-size: .76rem; }
+.task-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; }
+.task-head .task-title { min-width: 0; }
+.task-head .stage-pill { flex: none; max-width: 14rem; margin-top: .05rem; }
+.stage-pill { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) {
-  .lay-C .task-title { padding-right: 0; }
-  .lay-C .stage-pill.corner { position: static; align-self: flex-start; order: -1; }
+  .task-head { flex-direction: column-reverse; gap: .3rem; }
 }
 .meta .project .dot { margin: 0; }
 .meta .tlink.push { margin-left: auto; }

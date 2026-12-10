@@ -1,14 +1,11 @@
 <script setup>
-import PriorityIcon from './PriorityIcon.vue';
-import ImportanceBadge from './ImportanceBadge.vue';
 import {
-  Bell, CalendarClock, ChevronsUp, Paperclip, CalendarDays, ChevronRight, Clock, Inbox, PartyPopper, Sun, TriangleAlert,
+  CalendarClock, ChevronsUp, CalendarDays, ChevronRight, Clock, Inbox, PartyPopper, Sun, TriangleAlert,
 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { formatDue } from '../dates.js';
 import { filterByClient, groupByClient } from '../clients.js';
 import { byPriorityThenDue, stageColor, summarize } from '../dashboard.js';
-import TaskLink from './TaskLink.vue';
 import TaskInfo from './TaskInfo.vue';
 import { fileDrag } from '../attachments.js';
 import { dropClass, vTaskDrag } from '../taskDrag.js';
