@@ -90,6 +90,9 @@ export const api = {
   syncCalendar: (id) => call('POST', `/calendars/${id}/sync`),
   deleteCalendar: (id) => call('DELETE', `/calendars/${id}`),
 
+  taskFeed: () => call('GET', '/task-feed'),
+  renewTaskFeed: () => call('POST', '/task-feed'),
+  deleteTaskFeed: () => call('DELETE', '/task-feed'),
   tokens: () => call('GET', '/tokens'),
   createToken: (name) => call('POST', '/tokens', { name }),
   revokeToken: (id) => call('DELETE', `/tokens/${id}`),

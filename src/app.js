@@ -17,6 +17,7 @@ import { projectRoutes } from './routes/projects.js';
 import { pushRoutes } from './routes/push.js';
 import { taskRoutes } from './routes/tasks.js';
 import { tokenRoutes } from './routes/tokens.js';
+import { publicTaskFeedRoutes, taskFeedRoutes } from './taskFeed.js';
 
 export function createApp(db, {
   notifier,
@@ -61,8 +62,10 @@ export function createApp(db, {
   app.use('/api/tasks', requireUser, taskRoutes(db, { defaultReminderHour }));
   app.use('/api/push', requireUser, pushRoutes(db, notifier));
   app.use('/api/tokens', requireUser, tokenRoutes(db));
+  app.use('/api/task-feed', requireUser, taskFeedRoutes(db));
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Route inconnue.' }));
   app.use('/mcp', mcpRoutes(db));
+  app.use('/ical', publicTaskFeedRoutes(db));
 
   if (staticDir && fs.existsSync(staticDir)) {
     app.use(express.static(staticDir, {

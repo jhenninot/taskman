@@ -5,6 +5,7 @@ import AndroidAppPanel from './AndroidAppPanel.vue';
 import CalendarsPanel from './CalendarsPanel.vue';
 import ChromeExtensionPanel from './ChromeExtensionPanel.vue';
 import McpTokens from './McpTokens.vue';
+import TaskFeedPanel from './TaskFeedPanel.vue';
 import { ANDROID_APK_URL, isAndroidBrowser, isNative } from '../native.js';
 import { currentSubscription, disablePush, enablePush, pushSupport } from '../push.js';
 
@@ -110,6 +111,7 @@ async function changePassword() {
         <div class="actions"><button type="button" @click="emit('clients')">Gérer les clients</button></div>
       </section>
       <CalendarsPanel @changed="emit('calendars')" />
+      <TaskFeedPanel />
       <ChromeExtensionPanel v-if="!native" @token-created="tokensKey++" />
       <McpTokens :key="tokensKey" />
       <section>

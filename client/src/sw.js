@@ -7,8 +7,8 @@ self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim(
 
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
-// Every page loads the app shell; /api is always left to the network.
-registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/^\/api\//] }));
+// Every page loads the app shell; /api, /ical (task calendar) and /mcp are left to the network.
+registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/^\/api\//, /^\/ical\//, /^\/mcp/] }));
 
 self.addEventListener('push', (event) => {
   let data = {};

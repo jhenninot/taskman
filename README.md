@@ -133,6 +133,14 @@ Dans l'éditeur de notes, le bouton **Image** (ou coller / glisser une image dan
 
 Les fichiers `.eml` d'autres messageries (Thunderbird, Apple Mail…) fonctionnent aussi. La taille maximale est celle des pièces jointes (`ATTACHMENT_MAX_MB`).
 
+## Mes tâches dans Outlook (abonnement iCal)
+
+Réglages › **Mes tâches dans Outlook** crée une adresse secrète `https://…/ical/tf_….ics` qui publie les tâches
+non terminées ayant une échéance : un événement « journée entière » marqué libre par tâche, sans alarme
+(les tâches en retard depuis moins de 90 jours apparaissent aujourd'hui). Dans Outlook classique :
+Fichier › Paramètres du compte › Calendriers Internet › Nouveau. L'adresse peut être changée ou supprimée.
+Lecture seule : Outlook relit l'adresse à son rythme (environ toutes les heures).
+
 ## Variables d'environnement
 
 | Variable | Défaut | Rôle |

@@ -227,6 +227,16 @@ export const MIGRATIONS = [
   );
   CREATE INDEX calendar_events_cal ON calendar_events(calendar_id, start_at);
   `,
+  // v12: a secret address per user publishing the tasks as an iCal calendar (Outlook « Calendrier
+  // Internet »). The token is kept in clear so the address can be shown again in Réglages.
+  `
+  CREATE TABLE task_feeds (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    last_used_at TEXT
+  );
+  `,
 ];
 
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
