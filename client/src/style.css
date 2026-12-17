@@ -733,6 +733,7 @@ button.danger-fill { background: var(--danger); border-color: var(--danger); col
 
 .cal-cols { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
 .cday {
+  min-width: 0;
   position: relative; display: flex; flex-direction: column; min-height: 300px; padding: .45rem .45rem 2rem;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); transition: background .1s, box-shadow .1s;
 }
@@ -810,7 +811,7 @@ button.danger-fill { background: var(--danger); border-color: var(--danger); col
   .cal-bar { gap: .4rem; }
   .cal-range { order: 3; width: 100%; font-size: .95rem; }
   .cal-nav { margin-left: auto; }
-  .cal-cols { grid-template-columns: 1fr; gap: 6px; }
+  .cal-cols { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .cday { min-height: 0; padding: .45rem .55rem; }
   .cday.empty { padding-bottom: .3rem; }
   .cday-add { display: none; }
