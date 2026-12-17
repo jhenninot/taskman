@@ -4,6 +4,7 @@ import { computed, ref } from 'vue';
 import { DEFAULT_REMINDER_HOUR, dayKey, formatHour, isLate, parseDay } from '../dates.js';
 import { byDue } from '../dashboard.js';
 import { eventTime, eventsByDay } from '../agenda.js';
+import { dayItems } from '../calendar.js';
 import { drag, vTaskDrag } from '../taskDrag.js';
 
 /**
@@ -52,15 +53,7 @@ const range = computed(() => {
 });
 
 /** Rendez-vous and tasks of a day, mixed by time (all-day rendez-vous first). */
-const items = (d) => {
-  const evs = d.events.map((e) => ({ kind: 'event', key: `e${e.id}`, sort: e.all_day ? '' : e.start_at, e }));
-  // A task has a day, not a time: it sits at its reminder hour, or after the timed rendez-vous.
-  const [y, m, day] = d.key.split('-').map(Number);
-  const tasks = shown(d).map((t) => ({
-    kind: 'task', key: `t${t.id}`, t, sort: t.reminder_hour != null ? new Date(y, m - 1, day, t.reminder_hour).toISOString() : '~',
-  }));
-  return [...evs, ...tasks].sort((a, b) => (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0));
-};
+const items = (d) => dayItems(d.key, d.events, shown(d));
 const count = (d) => [
   d.events.length && `${d.events.length} rdv`,
   d.tasks.length && `${d.tasks.length} tâche${d.tasks.length > 1 ? 's' : ''}`,
@@ -68,8 +61,10 @@ const count = (d) => [
 const eventTitle = (e, key) => [e.title, eventTime(e, key), e.location, e.calendar_name].filter(Boolean).join('\n');
 
 const color = (t) => props.projectById[t.project_id]?.color ?? 'var(--muted)';
-// While a task hovers a day, it shows there as a dashed preview (and leaves its current day).
-const shown = (d) => d.tasks.filter((t) => !(t.id === drag.task?.id && drag.overDay && drag.overDay !== d.key));
+// While a task hovers a day, it shows there as a dashed preview and is hidden on its current day
+// (hidden, not removed: the dragged element must stay mounted to receive the end of the drag).
+const shown = (d) => d.tasks;
+const leaving = (t, d) => t.id === drag.task?.id && Boolean(drag.overDay) && drag.overDay !== d.key;
 const preview = (d) => drag.task && drag.overDay === d.key && !d.tasks.some((t) => t.id === drag.task.id);
 // Reminder hour shown next to a task (the default one for a task that had no due date yet).
 const reminderOf = (t) => (t.done ? null : t.reminder_hour);
@@ -114,7 +109,7 @@ const previewHour = computed(() => {
             <span class="dtask-title">{{ it.e.title }}</span>
             <small>{{ eventTime(it.e, d.key) }}</small>
           </div>
-          <button v-else v-task-drag="it.t" class="dtask" @click="emit('open', it.t)">
+          <button v-else v-task-drag="it.t" class="dtask" :class="{ leaving: leaving(it.t, d) }" @click="emit('open', it.t)">
             <i :style="{ background: color(it.t) }"></i><span class="dtask-title">{{ it.t.title }}</span>
             <small v-if="reminderOf(it.t) != null" class="dtask-bell" title="Rappel"><Bell :size="12" aria-hidden="true" />{{ formatHour(it.t.reminder_hour) }}</small>
           </button>

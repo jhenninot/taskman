@@ -53,7 +53,7 @@ watch(listTools, (v) => localStorage.setItem(LIST_KEY, JSON.stringify(v)), { dee
 const filtering = computed(() => Boolean(listTools.value.priority || listTools.value.importance));
 const projectMode = ref(localStorage.getItem('taskman.projectMode') === 'list' ? 'list' : 'kanban');
 watch(projectMode, (m) => localStorage.setItem('taskman.projectMode', m));
-const dashboardMode = ref(localStorage.getItem('taskman.dashboardMode') === 'agenda' ? 'agenda' : 'cards');
+const dashboardMode = ref(['agenda', 'calendar'].includes(localStorage.getItem('taskman.dashboardMode')) ? localStorage.getItem('taskman.dashboardMode') : 'cards');
 watch(dashboardMode, (m) => localStorage.setItem('taskman.dashboardMode', m));
 const storedClientFilter = localStorage.getItem('taskman.clientFilter') ?? 'all';
 const clientFilter = ref(/^\d+$/.test(storedClientFilter) ? Number(storedClientFilter) : storedClientFilter);
@@ -601,7 +601,7 @@ async function deleteProject() {
     </aside>
     <div class="scrim" @click="menuOpen = false"></div>
 
-    <main class="content" :class="{ wide: showKanban || view === 'attachments', dash: view === 'dashboard', 'files-dragging': fileDrag.active }">
+    <main class="content" :class="{ wide: showKanban || view === 'attachments' || (view === 'dashboard' && dashboardMode === 'calendar'), dash: view === 'dashboard', 'files-dragging': fileDrag.active }">
       <header class="topbar">
         <button class="icon menu" aria-label="Menu" @click="menuOpen = !menuOpen"><Menu :size="22" /></button>
         <h1>{{ title }}<span v-if="currentProject?.client_id && clientById[currentProject.client_id]" class="h1-client"> · {{ clientById[currentProject.client_id].name }}</span></h1>
@@ -616,6 +616,9 @@ async function deleteProject() {
           </button>
           <button :aria-pressed="dashboardMode === 'agenda'" title="Agenda" @click="dashboardMode = 'agenda'">
             <CalendarRange :size="18" aria-hidden="true" /><span class="hide-mobile">Agenda</span>
+          </button>
+          <button :aria-pressed="dashboardMode === 'calendar'" title="Calendrier" @click="dashboardMode = 'calendar'">
+            <CalendarDays :size="18" aria-hidden="true" /><span class="hide-mobile">Calendrier</span>
           </button>
         </div>
         <div v-if="currentProject" class="segmented" role="group" aria-label="Affichage">
@@ -660,7 +663,8 @@ async function deleteProject() {
 
       <Dashboard
         v-if="view === 'dashboard'" v-model:client-filter="clientFilter" :mode="dashboardMode" :user="user" :projects="projects" :tasks="tasks"
-        :clients="clients" :client-by-id="clientById" :project-by-id="projectById" @open="editingTask = $event" @toggle="toggle" @select="select" @new-project="editingProject = {}"
+        :clients="clients" :client-by-id="clientById" :project-by-id="projectById" :events="calendarEvents" @open="editingTask = $event" @toggle="toggle" @select="select" @new-project="editingProject = {}"
+        @new-task="editingTask = { project_id: null, due_at: $event }"
       />
       <AttachmentLibrary
         v-else-if="view === 'attachments'" ref="library" :tasks="tasks" :projects="projects" :clients="clients" :version="libraryVersion"
@@ -688,7 +692,7 @@ async function deleteProject() {
       @attachments="editingTask.attachment_count = $event; libraryVersion++" @error="notify"
       :clients="clients"
     />
-    <DayColumn v-if="view === 'dashboard'" :tasks="dayColumnTasks" :project-by-id="projectById" :events="calendarEvents" @open="editingTask = $event" />
+    <DayColumn v-if="view === 'dashboard' && dashboardMode !== 'calendar'" :tasks="dayColumnTasks" :project-by-id="projectById" :events="calendarEvents" @open="editingTask = $event" />
     <DragLayer :projects="projects" :project-by-id="projectById" />
     <div v-if="fileDrag.active && !editingTask && !emailQueue.length" class="email-zones" aria-hidden="true">
       <div class="email-zone" :class="{ hot: fileDrag.zone === 'email-create' }" data-drop-zone="email-create">

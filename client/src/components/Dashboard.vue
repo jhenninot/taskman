@@ -7,12 +7,13 @@ import { formatDue, isLate } from '../dates.js';
 import { filterByClient, groupByClient } from '../clients.js';
 import { byPriorityThenDue, stageColor, summarize } from '../dashboard.js';
 import TaskInfo from './TaskInfo.vue';
+import CalendarView from './CalendarView.vue';
 import { fileDrag } from '../attachments.js';
 import { dropClass, vTaskDrag } from '../taskDrag.js';
 import { isUrgent } from '../priority.js';
 
 const props = defineProps({
-  mode: { type: String, required: true }, // 'cards' | 'agenda'
+  mode: { type: String, required: true }, // 'cards' | 'agenda' | 'calendar'
   user: { type: Object, required: true },
   projects: { type: Array, required: true },
   tasks: { type: Array, required: true },
@@ -20,8 +21,9 @@ const props = defineProps({
   clients: { type: Array, default: () => [] },
   clientById: { type: Object, default: () => ({}) },
   clientFilter: { type: [String, Number], default: 'all' },
+  events: { type: Array, default: () => [] }, // read-only rendez-vous (calendar view only)
 });
-const emit = defineEmits(['open', 'toggle', 'select', 'new-project', 'update:clientFilter']);
+const emit = defineEmits(['open', 'toggle', 'select', 'new-project', 'new-task', 'update:clientFilter']);
 
 const TODO_LIMIT = 6;
 const INBOX_LIMIT = 6;
@@ -90,7 +92,12 @@ const groups = computed(() => [
       <button v-if="hasOrphans" :aria-pressed="clientFilter === 'none'" @click="emit('update:clientFilter', 'none')">Sans client</button>
     </div>
 
-    <template v-if="mode === 'cards'">
+    <CalendarView
+      v-if="mode === 'calendar'" :tasks="filtered.tasks" :project-by-id="projectById" :events="events"
+      @open="emit('open', $event)" @new="emit('new-task', $event)"
+    />
+
+    <template v-else-if="mode === 'cards'">
       <div class="kpis">
         <button v-for="k in kpis" :key="k.key" class="kpi" :class="{ late: k.late && k.value }" @click="emit('select', k.view)">
           <component :is="k.icon" :size="20" aria-hidden="true" />

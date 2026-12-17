@@ -50,6 +50,41 @@ export function track(x, y) {
   drag.y = y;
   drag.overDay = drag.task ? dayAt(x, y) : null;
   drag.over = drag.task && !drag.overDay ? projectAt(x, y) : null;
+  if (drag.task && !drag.external) autoScroll();
+}
+
+// Near the top or bottom edge of the screen, the page (or the list under the pointer) scrolls during a drag,
+// so that a day or a project out of view can be reached (the calendar as a list of days on a phone).
+const EDGE = 70;
+let scrolling = 0;
+function scrollerAt(x, y) {
+  for (let el = document.elementFromPoint(x, y); el && el !== document.body; el = el.parentElement) {
+    const { overflowY } = getComputedStyle(el);
+    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight) return el;
+  }
+  return document.scrollingElement;
+}
+function autoScroll() {
+  if (scrolling) return;
+  const step = () => {
+    scrolling = 0;
+    if (!drag.task || drag.external) return;
+    // The bottom edge is above the project dock shown on a phone (dropping there moves to a project).
+    const dock = document.querySelector('.drop-dock');
+    const dockTop = dock && dock.offsetParent ? dock.getBoundingClientRect().top : window.innerHeight;
+    const h = Math.min(window.innerHeight, dockTop);
+    const dir = drag.y < EDGE ? -1 : drag.y > h - EDGE && drag.y < h ? 1 : 0;
+    if (!dir) return;
+    const depth = dir < 0 ? EDGE - drag.y : drag.y - (h - EDGE);
+    const el = scrollerAt(drag.x, drag.y);
+    const before = el.scrollTop;
+    el.scrollTop += dir * Math.ceil(Math.min(depth, EDGE) / 4);
+    if (el.scrollTop === before) return;
+    drag.overDay = dayAt(drag.x, drag.y);
+    drag.over = drag.overDay ? null : projectAt(drag.x, drag.y);
+    scrolling = requestAnimationFrame(step);
+  };
+  scrolling = requestAnimationFrame(step);
 }
 
 export function beginExternal(task) {
