@@ -83,7 +83,7 @@ async function remove(c) {
   <section>
     <h3>Agendas</h3>
     <p class="hint">
-      Affichez vos rendez-vous Google Agenda dans « Prochains jours » et la vue Agenda, en lecture seule.
+      Affichez vos rendez-vous Google Agenda dans la colonne « Prochains jours » du tableau de bord (sur ordinateur), en lecture seule.
       Taskman relit l’agenda toutes les 15 minutes.
       <button type="button" class="link" @click="showHelp = !showHelp">{{ showHelp ? 'Masquer l’aide' : 'Où trouver l’adresse ?' }}</button>
     </p>

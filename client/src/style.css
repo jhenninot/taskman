@@ -225,15 +225,6 @@ button.link { border: none; background: none; padding: 0; color: var(--accent); 
 .filter { margin-bottom: .25rem; }
 .filter button { padding: .35rem .8rem; font-size: .85rem; }
 .grp h3 { display: flex; align-items: center; gap: .45rem; color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; margin: 1.1rem 0 .5rem; }
-.agenda-events { list-style: none; margin: 0 0 .5rem; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
-.aevent {
-  display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .6rem; row-gap: .1rem; padding: .5rem .8rem;
-  border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--ev) 30%, var(--border)); border-left: 4px solid var(--ev);
-  background: color-mix(in srgb, var(--ev) 8%, var(--surface));
-}
-.aevent-when { color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
-.aevent-title { font-weight: 600; }
-.aevent-where { display: inline-flex; align-items: center; gap: .25rem; color: var(--muted); flex-basis: 100%; }
 .grp.danger h3 { color: var(--danger); }
 .grp.danger .task { border-left: 3px solid var(--danger); }
 @media (max-width: 760px) {

@@ -660,7 +660,7 @@ async function deleteProject() {
 
       <Dashboard
         v-if="view === 'dashboard'" v-model:client-filter="clientFilter" :mode="dashboardMode" :user="user" :projects="projects" :tasks="tasks"
-        :clients="clients" :client-by-id="clientById" :project-by-id="projectById" :events="calendarEvents" @open="editingTask = $event" @toggle="toggle" @select="select" @new-project="editingProject = {}"
+        :clients="clients" :client-by-id="clientById" :project-by-id="projectById" @open="editingTask = $event" @toggle="toggle" @select="select" @new-project="editingProject = {}"
       />
       <AttachmentLibrary
         v-else-if="view === 'attachments'" ref="library" :tasks="tasks" :projects="projects" :clients="clients" :version="libraryVersion"
