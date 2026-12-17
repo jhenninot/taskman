@@ -8,6 +8,7 @@ import { attachmentStore } from './attachments.js';
 import { attachmentRoutes, publicFileRoutes } from './routes/attachments.js';
 import { appRoutes } from './routes/app.js';
 import { authRoutes } from './routes/auth.js';
+import { calendarRoutes } from './routes/calendars.js';
 import { clientRoutes } from './routes/clients.js';
 import { emailImportRoutes } from './routes/emailImport.js';
 import { emailViewRoutes } from './routes/emailView.js';
@@ -24,6 +25,7 @@ export function createApp(db, {
   trustProxy = 1,
   defaultReminderHour = 8,
   fetchImpl,
+  calendarFetch,
   attachmentsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'taskman-files-')),
   maxAttachmentBytes = 25 * 1024 * 1024,
 } = {}) {
@@ -53,6 +55,7 @@ export function createApp(db, {
   app.use('/api/email-import', requireUser, emailImportRoutes(db, files));
   app.use('/api/auth', authRoutes(db, { secureCookies }));
   app.use('/api/app', requireUser, appRoutes({ fetchImpl }));
+  app.use('/api/calendars', requireUser, calendarRoutes(db, { fetchImpl: calendarFetch }));
   app.use('/api/clients', requireUser, clientRoutes(db));
   app.use('/api/projects', requireUser, projectRoutes(db));
   app.use('/api/tasks', requireUser, taskRoutes(db, { defaultReminderHour }));

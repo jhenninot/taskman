@@ -83,6 +83,13 @@ export const api = {
     return data;
   },
 
+  calendars: () => call('GET', '/calendars'),
+  calendarEvents: () => call('GET', '/calendars/events'),
+  createCalendar: (c) => call('POST', '/calendars', c),
+  updateCalendar: (id, c) => call('PATCH', `/calendars/${id}`, c),
+  syncCalendar: (id) => call('POST', `/calendars/${id}/sync`),
+  deleteCalendar: (id) => call('DELETE', `/calendars/${id}`),
+
   tokens: () => call('GET', '/tokens'),
   createToken: (name) => call('POST', '/tokens', { name }),
   revokeToken: (id) => call('DELETE', `/tokens/${id}`),

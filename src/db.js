@@ -199,6 +199,34 @@ export const MIGRATIONS = [
     }
     db.exec('ALTER TABLE tasks DROP COLUMN reminder_minutes');
   },
+  // v11: external calendars (secret iCal addresses, e.g. Google Agenda), read-only. The server
+  // re-reads each address periodically and keeps the expanded occurrences in calendar_events.
+  `
+  CREATE TABLE calendars (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL DEFAULT '#0ea5e9',
+    url TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    last_sync_at TEXT,
+    last_error TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX calendars_user ON calendars(user_id);
+
+  CREATE TABLE calendar_events (
+    id INTEGER PRIMARY KEY,
+    calendar_id INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,
+    uid TEXT NOT NULL,
+    title TEXT NOT NULL,
+    location TEXT NOT NULL DEFAULT '',
+    all_day INTEGER NOT NULL DEFAULT 0,
+    start_at TEXT NOT NULL,
+    end_at TEXT NOT NULL
+  );
+  CREATE INDEX calendar_events_cal ON calendar_events(calendar_id, start_at);
+  `,
 ];
 
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'];

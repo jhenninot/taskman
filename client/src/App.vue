@@ -89,11 +89,21 @@ async function guard(fn) {
 
 async function load() {
   const [p, t, c] = await Promise.all([api.projects(), api.tasks(), api.clients()]);
+  loadEvents();
   projects.value = p;
   clients.value = c;
   tasks.value = t;
   openPendingTask();
 }
+
+/** Rendez-vous from external calendars (read-only); a failure keeps the previous ones. */
+const calendarEvents = ref([]);
+async function loadEvents() {
+  calendarEvents.value = await api.calendarEvents().catch(() => calendarEvents.value);
+}
+setInterval(() => {
+  if (user.value && document.visibilityState === 'visible') loadEvents();
+}, 5 * 60_000);
 
 function openPendingTask() {
   if (pendingDraft) {
@@ -650,7 +660,7 @@ async function deleteProject() {
 
       <Dashboard
         v-if="view === 'dashboard'" v-model:client-filter="clientFilter" :mode="dashboardMode" :user="user" :projects="projects" :tasks="tasks"
-        :clients="clients" :client-by-id="clientById" :project-by-id="projectById" @open="editingTask = $event" @toggle="toggle" @select="select" @new-project="editingProject = {}"
+        :clients="clients" :client-by-id="clientById" :project-by-id="projectById" :events="calendarEvents" @open="editingTask = $event" @toggle="toggle" @select="select" @new-project="editingProject = {}"
       />
       <AttachmentLibrary
         v-else-if="view === 'attachments'" ref="library" :tasks="tasks" :projects="projects" :clients="clients" :version="libraryVersion"
@@ -678,7 +688,7 @@ async function deleteProject() {
       @attachments="editingTask.attachment_count = $event; libraryVersion++" @error="notify"
       :clients="clients"
     />
-    <DayColumn v-if="view === 'dashboard'" :tasks="dayColumnTasks" :project-by-id="projectById" @open="editingTask = $event" />
+    <DayColumn v-if="view === 'dashboard'" :tasks="dayColumnTasks" :project-by-id="projectById" :events="calendarEvents" @open="editingTask = $event" />
     <DragLayer :projects="projects" :project-by-id="projectById" />
     <div v-if="fileDrag.active && !editingTask && !emailQueue.length" class="email-zones" aria-hidden="true">
       <div class="email-zone" :class="{ hot: fileDrag.zone === 'email-create' }" data-drop-zone="email-create">
@@ -700,7 +710,7 @@ async function deleteProject() {
     />
     <SettingsPanel
       v-if="showSettings" :user="user" :section="settingsSection" @updated="appUpdate = $event"
-      @close="showSettings = false; settingsSection = ''" @logout="logout" @clients="showSettings = false; showClients = true" />
+      @close="showSettings = false; settingsSection = ''" @calendars="loadEvents" @logout="logout" @clients="showSettings = false; showClients = true" />
     <ClientsPanel v-if="showClients" :clients="clients" @close="showClients = false" @change="refreshClients" @error="notify" />
     <div v-if="toast" class="toast" :class="{ 'with-action': toastAction }" role="status">
       <span>{{ toast }}</span>

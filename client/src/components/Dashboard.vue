@@ -1,6 +1,6 @@
 <script setup>
 import {
-  CalendarClock, ChevronsUp, CalendarDays, ChevronRight, Clock, Inbox, PartyPopper, Sun, TriangleAlert,
+  CalendarClock, ChevronsUp, MapPin, CalendarDays, ChevronRight, Clock, Inbox, PartyPopper, Sun, TriangleAlert,
 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { formatDue, isLate } from '../dates.js';
@@ -10,6 +10,8 @@ import TaskInfo from './TaskInfo.vue';
 import { fileDrag } from '../attachments.js';
 import { dropClass, vTaskDrag } from '../taskDrag.js';
 import { isUrgent } from '../priority.js';
+import { eventDays, eventTime } from '../agenda.js';
+import { dayKey } from '../dates.js';
 
 const props = defineProps({
   mode: { type: String, required: true }, // 'cards' | 'agenda'
@@ -20,6 +22,7 @@ const props = defineProps({
   clients: { type: Array, default: () => [] },
   clientById: { type: Object, default: () => ({}) },
   clientFilter: { type: [String, Number], default: 'all' },
+  events: { type: Array, default: () => [] }, // read-only rendez-vous from external calendars
 });
 const emit = defineEmits(['open', 'toggle', 'select', 'new-project', 'update:clientFilter']);
 
@@ -70,13 +73,33 @@ const filters = [
   { key: 'inbox', label: 'Hors projet' },
 ];
 const keep = (t) => filter.value === 'all' || (filter.value === 'inbox' ? !t.project_id : Boolean(t.project_id));
+// Rendez-vous (external calendars) of today and of the next 7 days, each shown once on its first day there.
+const dayLabel = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+const agendaEvents = computed(() => {
+  const now = new Date();
+  const keys = Array.from({ length: 8 }, (_, i) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)));
+  const out = { today: [], week: [] };
+  if (filter.value !== 'all') return out;
+  for (const e of props.events) {
+    const key = eventDays(e).find((k) => keys.includes(k));
+    if (!key) continue;
+    // Today's timed rendez-vous that are over are left out.
+    if (key === keys[0] && !e.all_day && new Date(e.end_at) < now) continue;
+    const [y, m, d] = key.split('-').map(Number);
+    out[key === keys[0] ? 'today' : 'week'].push({
+      e, key: `${e.id}-${key}`, when: `${key === keys[0] ? '' : `${dayLabel.format(new Date(y, m - 1, d))} · `}${eventTime(e, key)}`,
+    });
+  }
+  return out;
+});
 const groups = computed(() => [
   { key: 'late', label: 'En retard', icon: TriangleAlert },
   { key: 'today', label: 'Aujourd’hui', icon: Sun },
   { key: 'week', label: '7 prochains jours', icon: CalendarDays },
   { key: 'later', label: 'Plus tard', icon: CalendarClock },
   { key: 'none', label: 'Sans date', icon: Inbox },
-].map((g) => ({ ...g, tasks: s.value.buckets[g.key].filter(keep) })).filter((g) => g.tasks.length));
+].map((g) => ({ ...g, tasks: s.value.buckets[g.key].filter(keep), events: agendaEvents.value[g.key] ?? [] }))
+  .filter((g) => g.tasks.length || g.events.length));
 </script>
 
 <template>
@@ -201,8 +224,15 @@ const groups = computed(() => [
       </div>
 
       <section v-for="g in groups" :key="g.key" class="grp" :class="{ danger: g.key === 'late' }">
-        <h3><component :is="g.icon" :size="16" aria-hidden="true" />{{ g.label }}<span class="badge">{{ g.tasks.length }}</span></h3>
-        <ul class="tasks">
+        <h3><component :is="g.icon" :size="16" aria-hidden="true" />{{ g.label }}<span class="badge">{{ g.tasks.length + g.events.length }}</span></h3>
+        <ul v-if="g.events.length" class="agenda-events">
+          <li v-for="x in g.events" :key="x.key" class="aevent" :style="{ '--ev': x.e.color }" :title="x.e.calendar_name">
+            <span class="aevent-when">{{ x.when }}</span>
+            <span class="aevent-title">{{ x.e.title }}</span>
+            <small v-if="x.e.location" class="aevent-where"><MapPin :size="12" aria-hidden="true" />{{ x.e.location }}</small>
+          </li>
+        </ul>
+        <ul v-if="g.tasks.length" class="tasks">
           <li v-for="t in g.tasks" :key="t.id" v-task-drag="t" class="task" :class="{ urgent: isUrgent(t), 'file-hot': fileDrag.over === t.id }" :data-file-task="t.id">
             <input type="checkbox" :checked="t.done" :aria-label="`Terminer ${t.title}`" @change="emit('toggle', t)" />
             <TaskInfo :task="t" :project-by-id="projectById" :client-by-id="clientById" @open="emit('open', t)" />

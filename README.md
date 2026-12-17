@@ -140,6 +140,8 @@ Les fichiers `.eml` d'autres messageries (Thunderbird, Apple Mail…) fonctionne
 | `ADMIN_USER`, `ADMIN_PASSWORD` | — | Premier compte (créé seulement si la base est vide) |
 | `PUBLIC_URL` | — | URL publique HTTPS, sert de contact VAPID |
 | `DEFAULT_REMINDER_HOUR` | `8` | Heure du rappel par défaut, le jour de l'échéance |
+| `CALENDAR_SYNC_MINUTES` | `15` | Intervalle de relecture des agendas iCal (Réglages › Agendas) |
+| `CALENDAR_TZ` | `Europe/Paris` | Fuseau des heures « flottantes » des agendas iCal |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | générées | Clés Web Push fixes (sinon générées une fois et stockées en base) |
 | `VAPID_SUBJECT` | `PUBLIC_URL` | Contact VAPID (`mailto:` ou `https:`) |
 | `COOKIE_SECURE` | `auto` | `auto`, `true` ou `false` |

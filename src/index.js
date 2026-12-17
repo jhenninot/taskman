@@ -5,6 +5,7 @@ import { ensureAdmin, purgeExpiredSessions } from './auth.js';
 import { openDb } from './db.js';
 import { createNotifier, loadVapidKeys } from './push.js';
 import { startReminderLoop } from './reminders.js';
+import { startCalendarLoop } from './calendars.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const env = process.env;
@@ -22,6 +23,8 @@ const notifier = createNotifier(db, {
   subject: env.VAPID_SUBJECT ?? env.PUBLIC_URL ?? 'mailto:admin@example.com',
 });
 startReminderLoop(db, notifier, Number(env.REMINDER_INTERVAL_SECONDS ?? 30) * 1000);
+
+startCalendarLoop(db, { minutes: Number(env.CALENDAR_SYNC_MINUTES ?? 15) });
 
 const secure = env.COOKIE_SECURE ?? 'auto';
 const app = createApp(db, {
