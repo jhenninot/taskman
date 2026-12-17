@@ -819,11 +819,6 @@ button.danger-fill { background: var(--danger); border-color: var(--danger); col
   .cal .cal-mini .cal-marks { pointer-events: none; }
 }
 .dtask.leaving { display: none; }
-/* Calendar: the new period slides in from the side it was swiped from */
-.cal-body.slide-next { animation: cal-from-right .2s ease-out; }
-.cal-body.slide-prev { animation: cal-from-left .2s ease-out; }
-@keyframes cal-from-right { from { transform: translateX(40px); opacity: .3; } }
-@keyframes cal-from-left { from { transform: translateX(-40px); opacity: .3; } }
-@media (prefers-reduced-motion: reduce) { .cal-body.slide-next, .cal-body.slide-prev { animation: none; } }
 .cal.mobile { touch-action: pan-y; }
 .cal { overflow-x: clip; }
+@media (prefers-reduced-motion: reduce) { .cal-body { transition: none !important; } }

@@ -45,27 +45,79 @@ function move(dir) {
   anchor.value = shiftAnchor(mode.value, anchor.value, dir);
   if (mode.value === 'month') selected.value = isCurrent.value ? todayKey.value : dayKey(anchor.value);
 }
-// Phone: a horizontal swipe changes the period (left = next, right = previous). A task being dragged
-// (long press) or a mostly vertical gesture (scrolling) is not a swipe.
-const SWIPE_MIN = 60;
-const slide = ref(''); // 'next' | 'prev': direction of the last change, for the slide-in animation
-let touch = null;
-function onTouchStart(e) {
-  touch = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+// Phone: a horizontal swipe changes the period (left = next, right = previous). The calendar follows the
+// finger; released far or fast enough, it leaves on that side and the new period slides in from the other
+// side, otherwise it springs back. A task being dragged (long press) or a vertical gesture (scroll) is not a swipe.
+const LOCK = 10; // px before deciding between a swipe and a scroll
+const OUT_MS = 180;
+const IN_MS = 260;
+const offset = ref(0); // horizontal shift of the calendar body, in px
+const anim = ref(0); // duration of the running transition, ms (0 = follows the finger)
+const width = () => document.querySelector('.cal')?.clientWidth || window.innerWidth;
+const bodyStyle = computed(() => (offset.value || anim.value ? {
+  transform: `translateX(${offset.value}px)`,
+  opacity: 1 - Math.min(Math.abs(offset.value) / width(), 1) * 0.5,
+  transition: anim.value ? `transform ${anim.value}ms ease-out, opacity ${anim.value}ms ease-out` : 'none',
+} : null));
+let touch = null; // { x, y, t, lock: null | 'x' | 'y' }
+let busy = false;
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const frame = () => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(r)); });
+
+/** Animated change of period: out on one side, in from the other (also used by the arrows). */
+async function swipe(dir) {
+  if (busy) return;
+  busy = true;
+  const w = width();
+  anim.value = OUT_MS;
+  offset.value = -dir * w;
+  await wait(OUT_MS);
+  move(dir);
+  anim.value = 0;
+  offset.value = dir * w * 0.6;
+  await frame();
+  anim.value = IN_MS;
+  offset.value = 0;
+  await wait(IN_MS);
+  anim.value = 0;
+  busy = false;
 }
-function onTouchEnd(e) {
+function onTouchStart(e) {
+  touch = !busy && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), lock: null } : null;
+}
+function onTouchMove(e) {
+  if (!touch || !mobile.value) return;
+  if (drag.task) { cancelSwipe(); return; }
+  const dx = e.touches[0].clientX - touch.x;
+  const dy = e.touches[0].clientY - touch.y;
+  if (!touch.lock) {
+    if (Math.abs(dx) < LOCK && Math.abs(dy) < LOCK) return;
+    touch.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+  }
+  if (touch.lock !== 'x') return;
+  anim.value = 0;
+  offset.value = dx;
+}
+async function onTouchEnd(e) {
   const start = touch;
   touch = null;
-  const end = e.changedTouches[0];
-  if (!start || !end || !mobile.value || drag.task) return;
-  const dx = end.clientX - start.x;
-  const dy = end.clientY - start.y;
-  if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < 1.5 * Math.abs(dy) || Date.now() - start.t > 800) return;
-  swipe(dx < 0 ? 1 : -1);
+  if (!start || start.lock !== 'x' || drag.task) { cancelSwipe(); return; }
+  const dx = (e.changedTouches[0]?.clientX ?? start.x) - start.x;
+  const speed = Math.abs(dx) / Math.max(Date.now() - start.t, 1); // px/ms
+  if (Math.abs(dx) > width() * 0.25 || (speed > 0.5 && Math.abs(dx) > 40)) {
+    swipe(dx < 0 ? 1 : -1);
+    return;
+  }
+  cancelSwipe();
 }
-function swipe(dir) {
-  slide.value = dir > 0 ? 'next' : 'prev';
-  move(dir);
+/** Springs back into place. */
+async function cancelSwipe() {
+  touch = null;
+  if (!offset.value || busy) return;
+  anim.value = 200;
+  offset.value = 0;
+  await wait(200);
+  if (!busy) anim.value = 0;
 }
 function goToday() {
   anchor.value = new Date();
@@ -150,7 +202,7 @@ const marks = (d) => ({ events: Math.min(d.events.length, 3), tasks: d.tasks.len
 <template>
   <div
     class="cal" :class="[`cal--${mode}`, { dragging: drag.task, mobile }]"
-    @touchstart.passive="onTouchStart" @touchend="onTouchEnd" @touchcancel="touch = null"
+    @touchstart.passive="onTouchStart" @touchmove.passive="onTouchMove" @touchend="onTouchEnd" @touchcancel="cancelSwipe"
   >
     <div class="cal-bar">
       <div class="segmented" role="group" aria-label="Période">
@@ -174,7 +226,7 @@ const marks = (d) => ({ events: Math.min(d.events.length, 3), tasks: d.tasks.len
       </button>
     </div>
 
-    <div :key="`${mode}:${range}`" class="cal-body" :class="slide && `slide-${slide}`" @animationend="slide = ''">
+    <div :key="`${mode}:${range}`" class="cal-body" :style="bodyStyle">
       <!-- Month on a computer: grid of weeks -->
       <div v-if="mode === 'month' && !mobile" class="cal-month" :style="{ gridTemplateRows: `auto repeat(${days.length / 7}, minmax(110px, 1fr))` }">
         <div v-for="h in weekHeads" :key="h" class="cal-mhead">{{ h }}</div>
