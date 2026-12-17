@@ -601,7 +601,7 @@ async function deleteProject() {
     </aside>
     <div class="scrim" @click="menuOpen = false"></div>
 
-    <main class="content" :class="{ wide: showKanban || view === 'attachments' || (view === 'dashboard' && dashboardMode === 'calendar'), dash: view === 'dashboard', 'files-dragging': fileDrag.active }">
+    <main class="content" :class="{ wide: showKanban || view === 'attachments', dash: view === 'dashboard', 'cal-full': view === 'dashboard' && dashboardMode === 'calendar', 'files-dragging': fileDrag.active }">
       <header class="topbar">
         <button class="icon menu" aria-label="Menu" @click="menuOpen = !menuOpen"><Menu :size="22" /></button>
         <h1>{{ title }}<span v-if="currentProject?.client_id && clientById[currentProject.client_id]" class="h1-client"> · {{ clientById[currentProject.client_id].name }}</span></h1>

@@ -822,3 +822,14 @@ button.danger-fill { background: var(--danger); border-color: var(--danger); col
 .cal.mobile { touch-action: pan-y; }
 .cal { overflow-x: clip; }
 @media (prefers-reduced-motion: reduce) { .cal-body { transition: none !important; } }
+
+/* Calendar view: the whole width and height of the window */
+.content.cal-full { max-width: none; display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: 1rem; }
+.content.cal-full > .dashboard { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.cal { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.cal-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.cal-month { flex: 1; }
+@media (min-width: 761px) {
+  .cal-cols { flex: 1; }
+  .cday { min-height: 300px; }
+}

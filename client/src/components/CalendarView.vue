@@ -1,6 +1,7 @@
 <script setup>
 import { Bell, ChevronLeft, ChevronRight, Plus, TriangleAlert } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useMonthFit } from '../monthFit.js';
 import { DEFAULT_REMINDER_HOUR, dayKey, formatHour, isLate, parseDay } from '../dates.js';
 import { byDue } from '../dashboard.js';
 import { eventTime, eventsByDay } from '../agenda.js';
@@ -20,7 +21,6 @@ const props = defineProps({
 });
 const emit = defineEmits(['open', 'new']);
 
-const MONTH_ITEMS = 3; // items shown in a month cell before « + N »
 const MODE_KEY = 'taskman.calendarMode';
 const mode = ref(CALENDAR_MODES.some((m) => m.key === localStorage.getItem(MODE_KEY)) ? localStorage.getItem(MODE_KEY) : 'week');
 watch(mode, (m) => localStorage.setItem(MODE_KEY, m));
@@ -136,6 +136,12 @@ function openWeek(key) {
   mode.value = 'week';
 }
 
+// Month grid: as many items per cell as its height allows, then « + N autres ».
+const monthGrid = ref(null);
+const monthFit = useMonthFit(monthGrid);
+const shownIn = (d) => { const all = items(d); return all.length > monthFit.value ? all.slice(0, Math.max(monthFit.value - 1, 1)) : all; };
+const moreIn = (d) => items(d).length - shownIn(d).length;
+
 const range = computed(() => periodLabel(mode.value, anchor.value, now.value));
 
 const open = computed(() => props.tasks.filter((t) => !t.done && t.due_at).sort(byDue));
@@ -228,14 +234,14 @@ const marks = (d) => ({ events: Math.min(d.events.length, 3), tasks: d.tasks.len
 
     <div :key="`${mode}:${range}`" class="cal-body" :style="bodyStyle">
       <!-- Month on a computer: grid of weeks -->
-      <div v-if="mode === 'month' && !mobile" class="cal-month" :style="{ gridTemplateRows: `auto repeat(${days.length / 7}, minmax(110px, 1fr))` }">
+      <div v-if="mode === 'month' && !mobile" ref="monthGrid" class="cal-month" :style="{ gridTemplateRows: `auto repeat(${days.length / 7}, minmax(110px, 1fr))` }">
         <div v-for="h in weekHeads" :key="h" class="cal-mhead">{{ h }}</div>
         <div
           v-for="d in days" :key="d.key" class="cal-mcell" :data-drop-day="d.key"
           :class="{ today: d.today, outside: d.outside, weekend: d.weekend, hot: hot(d) }"
         >
           <div class="cal-mnum"><span>{{ d.num }}</span><button class="cal-add" title="Nouvelle tâche ce jour" aria-label="Nouvelle tâche ce jour" @click="emit('new', d.key)"><Plus :size="13" /></button></div>
-          <template v-for="it in items(d).slice(0, MONTH_ITEMS)" :key="it.key">
+          <template v-for="it in shownIn(d)" :key="it.key">
             <div v-if="it.kind === 'event'" class="devent" :class="{ allday: it.e.all_day }" :style="{ '--ev': it.e.color }" :title="eventTitle(it.e, d.key)">
               <span class="dtask-title"><small v-if="monthTime(it.e, d.key)">{{ monthTime(it.e, d.key) }} </small>{{ it.e.title }}</span>
             </div>
@@ -246,7 +252,7 @@ const marks = (d) => ({ events: Math.min(d.events.length, 3), tasks: d.tasks.len
           <div v-if="preview(d)" class="dtask incoming" aria-hidden="true">
             <i :style="{ background: color(drag.task) }"></i><span class="dtask-title">{{ drag.task.title }}</span>
           </div>
-          <button v-if="items(d).length > MONTH_ITEMS" class="link cal-more" @click="openWeek(d.key)">+ {{ items(d).length - MONTH_ITEMS }} autre{{ items(d).length - MONTH_ITEMS > 1 ? 's' : '' }}</button>
+          <button v-if="moreIn(d)" class="link cal-more" @click="openWeek(d.key)">+ {{ moreIn(d) }} autre{{ moreIn(d) > 1 ? 's' : '' }}</button>
         </div>
       </div>
 
