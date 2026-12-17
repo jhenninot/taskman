@@ -1,5 +1,5 @@
 <script setup>
-import { CalendarPlus, RefreshCw, Trash2 } from 'lucide-vue-next';
+import { CalendarPlus, Check, Pencil, RefreshCw, Trash2, X } from 'lucide-vue-next';
 import { onMounted, ref } from 'vue';
 import { api } from '../api.js';
 
@@ -16,6 +16,17 @@ const syncing = ref(null);
 const msg = ref('');
 const error = ref(false);
 const showHelp = ref(false);
+const editing = ref(null); // { id, name, color } of the calendar being renamed / recoloured
+
+function startEdit(c) {
+  editing.value = { id: c.id, name: c.name, color: c.color };
+}
+async function saveEdit(c) {
+  const { name: n, color: col } = editing.value;
+  if (!n.trim()) return;
+  await update(c, { name: n.trim(), color: col });
+  editing.value = null;
+}
 
 const fmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const when = (iso) => (iso ? fmt.format(new Date(iso)) : 'jamais');
@@ -110,15 +121,30 @@ async function remove(c) {
     <p v-if="msg" :class="error ? 'error' : 'hint'">{{ msg }}</p>
     <ul v-if="calendars.length" class="cal-list">
       <li v-for="c in calendars" :key="c.id" :class="{ off: !c.enabled }">
-        <input type="checkbox" :checked="c.enabled" :aria-label="`Afficher ${c.name}`" @change="update(c, { enabled: $event.target.checked })" />
-        <i class="dot" :style="{ background: c.color }"></i>
-        <span class="cal-name">
-          <strong>{{ c.name }}</strong>
-          <span class="hint">{{ c.host }} · {{ c.event_count }} rendez-vous · lu {{ when(c.last_sync_at) }}</span>
-          <span v-if="c.last_error" class="error">{{ c.last_error }}</span>
-        </span>
-        <button type="button" title="Actualiser" :disabled="syncing === c.id" @click="sync(c)"><RefreshCw :size="16" :class="{ spin: syncing === c.id }" /></button>
-        <button type="button" class="danger" title="Retirer" @click="remove(c)"><Trash2 :size="16" /></button>
+        <form v-if="editing?.id === c.id" class="cal-edit" @submit.prevent="saveEdit(c)">
+          <input v-model="editing.name" maxlength="100" aria-label="Nom de l’agenda" required />
+          <span class="cal-colors" role="radiogroup" aria-label="Couleur">
+            <button
+              v-for="col in COLORS" :key="col" type="button" role="radio" :aria-checked="editing.color === col" :aria-label="col"
+              :style="{ background: col }" @click="editing.color = col"
+            ></button>
+            <input v-model="editing.color" type="color" class="cal-custom" title="Autre couleur" aria-label="Autre couleur" />
+          </span>
+          <button class="primary" title="Enregistrer" aria-label="Enregistrer"><Check :size="16" /></button>
+          <button type="button" title="Annuler" aria-label="Annuler" @click="editing = null"><X :size="16" /></button>
+        </form>
+        <template v-else>
+          <input type="checkbox" :checked="c.enabled" :aria-label="`Afficher ${c.name}`" @change="update(c, { enabled: $event.target.checked })" />
+          <button type="button" class="cal-dot" :style="{ background: c.color }" title="Changer la couleur" :aria-label="`Changer la couleur de ${c.name}`" @click="startEdit(c)"></button>
+          <span class="cal-name">
+            <strong>{{ c.name }}</strong>
+            <span class="hint">{{ c.host }} · {{ c.event_count }} rendez-vous · lu {{ when(c.last_sync_at) }}</span>
+            <span v-if="c.last_error" class="error">{{ c.last_error }}</span>
+          </span>
+          <button type="button" title="Modifier le nom et la couleur" @click="startEdit(c)"><Pencil :size="16" /></button>
+          <button type="button" title="Actualiser" :disabled="syncing === c.id" @click="sync(c)"><RefreshCw :size="16" :class="{ spin: syncing === c.id }" /></button>
+          <button type="button" class="danger" title="Retirer" @click="remove(c)"><Trash2 :size="16" /></button>
+        </template>
       </li>
     </ul>
   </section>
@@ -139,6 +165,12 @@ async function remove(c) {
 .cal-name { flex: 1; min-width: 0; display: grid; }
 .cal-name .hint, .cal-name .error { font-size: .8rem; overflow-wrap: anywhere; }
 .cal-list button { display: inline-flex; align-items: center; }
+.cal-dot { width: 18px; height: 18px; padding: 0; border-radius: 50%; border: none; flex: none; cursor: pointer; }
+.cal-edit { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.cal-edit > input { flex: 1; min-width: 8rem; }
+.cal-custom { width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 50%; overflow: hidden; cursor: pointer; }
+.cal-custom::-webkit-color-swatch-wrapper { padding: 0; }
+.cal-custom::-webkit-color-swatch { border: none; border-radius: 50%; }
 .spin { animation: cal-spin 1s linear infinite; }
 @keyframes cal-spin { to { transform: rotate(360deg); } }
 </style>
