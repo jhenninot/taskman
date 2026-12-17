@@ -1,14 +1,18 @@
-const timeFormat = new Intl.DateTimeFormat('fr-FR', {
-  weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-});
+const dayFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+const pad = (n) => String(n).padStart(2, '0');
+const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/** « Aujourd’hui », « Demain » or the day in full, for a due day « AAAA-MM-JJ ». */
+export function dueLabel(day, now = new Date()) {
+  if (day === dayKey(now)) return 'À faire aujourd’hui';
+  if (day === dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1))) return 'À faire demain';
+  if (day < dayKey(now)) return 'En retard';
+  const [y, m, d] = day.split('-').map(Number);
+  return `À faire le ${dayFormat.format(new Date(y, m - 1, d))}`;
+}
 
 export function reminderMessage(task, now = new Date()) {
-  const due = new Date(task.due_at);
-  const minutes = Math.round((due - now) / 60_000);
-  let when;
-  if (minutes <= 0) when = 'Échéance maintenant';
-  else if (minutes < 60) when = `Échéance dans ${minutes} min`;
-  else when = `Échéance : ${timeFormat.format(due)}`;
+  const when = task.due_at ? dueLabel(task.due_at, now) : 'Rappel';
   return {
     title: task.title,
     body: task.project_name ? `${when} · ${task.project_name}` : when,

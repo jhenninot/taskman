@@ -172,6 +172,33 @@ export const MIGRATIONS = [
   ALTER TABLE attachments ADD COLUMN sha256 TEXT;
   CREATE INDEX attachments_hash ON attachments(user_id, sha256);
   `,
+  // v10: a due date is a day (« AAAA-MM-JJ », server time zone) and the reminder an hour of that day
+  // (reminder_hour, 0-23, null = none) instead of minutes before a date-time. Existing reminders move to
+  // the 8 h to 22 h slot (even hours) nearest the time they used to fire; one already sent stays sent.
+  (db) => {
+    db.exec('ALTER TABLE tasks ADD COLUMN reminder_hour INTEGER');
+    const pad = (n) => String(n).padStart(2, '0');
+    const now = new Date();
+    const update = db.prepare('UPDATE tasks SET due_at = ?, reminder_hour = ?, remind_at = ?, reminded_at = ? WHERE id = ?');
+    for (const t of db.prepare('SELECT id, due_at, reminder_minutes, reminded_at FROM tasks WHERE due_at IS NOT NULL').all()) {
+      const due = new Date(t.due_at);
+      if (Number.isNaN(due.getTime())) {
+        update.run(null, null, null, null, t.id);
+        continue;
+      }
+      const day = `${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}`;
+      if (t.reminder_minutes === null) {
+        update.run(day, null, null, null, t.id);
+        continue;
+      }
+      const old = new Date(due.getTime() - t.reminder_minutes * 60_000);
+      const hour = Math.min(22, Math.max(8, Math.round(old.getHours() / 2) * 2));
+      const remind = new Date(due.getFullYear(), due.getMonth(), due.getDate(), hour);
+      const sent = t.reminded_at ?? (remind <= now ? now.toISOString() : null);
+      update.run(day, hour, remind.toISOString(), sent, t.id);
+    }
+    db.exec('ALTER TABLE tasks DROP COLUMN reminder_minutes');
+  },
 ];
 
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'];

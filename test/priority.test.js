@@ -44,11 +44,10 @@ test('tasks: priority and importance defaults, update, validation', async () => 
 test('tasks list: filter and sort by priority', async () => {
   const { app, db } = setup();
   const agent = await loggedIn(app, db);
-  const soon = (h) => new Date(Date.now() + h * 3_600_000).toISOString();
-  await agent.post('/api/tasks').send({ title: 'basse', priority: 'low', due_at: soon(1) });
+  await agent.post('/api/tasks').send({ title: 'basse', priority: 'low', due_at: '2030-01-01' });
   await agent.post('/api/tasks').send({ title: 'immédiate', priority: 'urgent' });
-  await agent.post('/api/tasks').send({ title: 'haute tard', priority: 'high', due_at: soon(48), importance: 'major' });
-  await agent.post('/api/tasks').send({ title: 'haute tôt', priority: 'high', due_at: soon(2) });
+  await agent.post('/api/tasks').send({ title: 'haute tard', priority: 'high', due_at: '2030-01-04', importance: 'major' });
+  await agent.post('/api/tasks').send({ title: 'haute tôt', priority: 'high', due_at: '2030-01-02' });
 
   const { body: byDue } = await agent.get('/api/tasks').expect(200);
   assert.deepEqual(byDue.map((t) => t.title), ['basse', 'haute tôt', 'haute tard', 'immédiate']);

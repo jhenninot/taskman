@@ -1,9 +1,9 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { fromLocal, htmlToMarkdown, localDay, markdownToHtml, toLocal } from './format.js';
+import { htmlToMarkdown, localDay, markdownToHtml, toLocal } from './format.js';
 
 export const INSTRUCTIONS = `Taskman : gestionnaire de tâches personnel (projets, étapes Kanban, clients, échéances avec rappel push).
-- Les dates sont en heure de Paris, au format AAAA-MM-JJTHH:MM (une date seule = 09:00).
+- Une échéance est un jour, au format AAAA-MM-JJ (sans heure). Le rappel est une heure de ce jour-là (reminder_hour : 8, 10, 12, 14, 16, 18, 20 ou 22, heure de Paris ; 8 par défaut).
 - Pour une vue d'ensemble, commencer par get_overview ; list_projects donne les ids des projets et de leurs étapes.
 - Chaque projet a une étape « todo » en premier et « done » en dernier (fixes) ; une tâche dans l'étape done est terminée.
 - Les notes des tâches s'écrivent et se lisent en Markdown.
@@ -12,9 +12,10 @@ export const INSTRUCTIONS = `Taskman : gestionnaire de tâches personnel (projet
 
 const id = z.number().int().positive();
 const nullableId = id.nullable();
-const date = z.string().nullable().describe('AAAA-MM-JJTHH:MM, heure de Paris ; null pour retirer');
-const reminder = z.number().int().min(0).max(43200).nullable()
-  .describe('Minutes avant l\'échéance pour la notification (0 = à l\'échéance, null = aucun). Défaut : 60 si une échéance est donnée.');
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format attendu : AAAA-MM-JJ').nullable()
+  .describe('Jour d\'échéance AAAA-MM-JJ (sans heure) ; null pour retirer');
+const reminder = z.number().int().min(8).max(22).multipleOf(2).nullable()
+  .describe('Heure de la notification le jour de l\'échéance, heure de Paris : 8, 10, 12, 14, 16, 18, 20 ou 22 (null = aucun rappel). Défaut : 8 si une échéance est donnée.');
 const priority = z.enum(['low', 'medium', 'high', 'urgent'])
   .describe('Priorité : low = basse, medium = moyenne, high = haute, urgent = Traitement immédiat');
 const importance = z.enum(['none', 'minor', 'major', 'blocking'])
@@ -64,8 +65,8 @@ export function buildServer(api, { now = () => new Date() } = {}) {
       id: t.id,
       title: t.title,
       done: t.done,
-      due: toLocal(t.due_at),
-      reminder_minutes: t.reminder_minutes,
+      due: t.due_at,
+      reminder_hour: t.reminder_hour,
       project: project ? { id: project.id, name: project.name } : null,
       client: client ? { id: client.id, name: client.name } : null,
       stage: t.stage_id ? { id: t.stage_id, name: ctx.stageById.get(t.stage_id)?.name } : null,
@@ -94,8 +95,8 @@ export function buildServer(api, { now = () => new Date() } = {}) {
     link: a.link === undefined ? undefined : (a.link ?? ''),
     project_id: a.project_id,
     stage_id: a.stage_id,
-    due_at: fromLocal(a.due),
-    reminder_minutes: a.reminder_minutes,
+    due_at: a.due,
+    reminder_hour: a.reminder_hour,
     priority: a.priority,
     importance: a.importance,
   });
@@ -116,8 +117,7 @@ export function buildServer(api, { now = () => new Date() } = {}) {
     let noDue = 0;
     for (const t of mine) {
       if (!t.due_at) { noDue++; continue; }
-      const day = localDay(new Date(t.due_at));
-      // A task due earlier today stays in "today".
+      const day = t.due_at;
       if (day < today) groups.overdue.push(t);
       else if (day === today) groups.today.push(t);
       else if (day <= in7) groups.next_7_days.push(t);
@@ -141,8 +141,8 @@ export function buildServer(api, { now = () => new Date() } = {}) {
       project_id: z.union([id, z.literal('none')]).optional().describe('Id de projet, ou "none" pour les tâches hors projet'),
       client_id: id.optional(),
       stage_id: id.optional(),
-      due_before: z.string().optional().describe('Échéance au plus tard (AAAA-MM-JJ ou AAAA-MM-JJTHH:MM, inclus)'),
-      due_after: z.string().optional().describe('Échéance au plus tôt (AAAA-MM-JJ ou AAAA-MM-JJTHH:MM, inclus)'),
+      due_before: z.string().optional().describe('Échéance au plus tard (AAAA-MM-JJ, inclus)'),
+      due_after: z.string().optional().describe('Échéance au plus tôt (AAAA-MM-JJ, inclus)'),
       search: z.string().optional().describe('Texte cherché dans le titre, les notes et le lien'),
       priority: z.array(priority).optional().describe('Garder ces priorités, par ex. ["urgent", "high"]'),
       importance: z.array(importance).optional().describe('Garder ces importances, par ex. ["blocking"]'),
@@ -159,10 +159,8 @@ export function buildServer(api, { now = () => new Date() } = {}) {
     if (a.importance?.length) q.set('importance', a.importance.join(','));
     if (a.sort === 'priority') q.set('sort', 'priority');
     const [ctx, tasks] = await Promise.all([context(), api('GET', `/tasks?${q}`)]);
-    const endOf = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? fromLocal(`${v}T23:59`) : fromLocal(v));
-    const startOf = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? fromLocal(`${v}T00:00`) : fromLocal(v));
-    const before = a.due_before ? endOf(a.due_before) : null;
-    const after = a.due_after ? startOf(a.due_after) : null;
+    const before = a.due_before ? a.due_before.slice(0, 10) : null;
+    const after = a.due_after ? a.due_after.slice(0, 10) : null;
     const needle = a.search?.toLowerCase();
     const rows = tasks.filter((t) => (!a.client_id || ctx.projectById.get(t.project_id)?.client_id === a.client_id)
       && (!a.stage_id || t.stage_id === a.stage_id)
@@ -211,7 +209,7 @@ export function buildServer(api, { now = () => new Date() } = {}) {
       project_id: nullableId.optional(),
       stage_id: id.optional().describe('Étape du projet (voir list_projects)'),
       due: date.optional(),
-      reminder_minutes: reminder.optional(),
+      reminder_hour: reminder.optional(),
       notes: z.string().max(50_000).optional().describe('Markdown'),
       link: z.string().max(2000).optional().describe('Adresse http(s), par ex. un ticket Jira'),
       priority: priority.optional().describe('Par défaut medium'),
@@ -232,7 +230,7 @@ export function buildServer(api, { now = () => new Date() } = {}) {
       project_id: nullableId.optional().describe('null pour sortir la tâche de son projet'),
       stage_id: id.optional(),
       due: date.optional(),
-      reminder_minutes: reminder.optional(),
+      reminder_hour: reminder.optional(),
       notes: z.string().max(50_000).nullable().optional().describe('Markdown ; remplace les notes existantes'),
       link: z.string().max(2000).nullable().optional(),
       priority: priority.optional(),

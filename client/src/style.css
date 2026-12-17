@@ -703,6 +703,7 @@ button.danger-fill { background: var(--danger); border-color: var(--danger); col
 .dtask i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .dtask-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dtask small { color: var(--muted); flex: none; }
+.dtask-bell { display: inline-flex; align-items: center; gap: 2px; }
 .dday.late .dtask small { color: var(--danger); }
 .dtask.incoming { border: 1px dashed var(--accent); background: var(--accent-soft); color: var(--accent); }
 .daycol-hint { color: var(--muted); font-size: .75rem; margin: .5rem 0 0; }

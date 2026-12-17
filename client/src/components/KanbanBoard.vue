@@ -6,7 +6,7 @@ import { isUrgent } from '../priority.js';
 import { fileDrag } from '../attachments.js';
 import Sortable from 'sortablejs';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { formatDue } from '../dates.js';
+import { formatDue, formatHour, isLate } from '../dates.js';
 import { notesPreview } from '../links.js';
 import TaskLink from './TaskLink.vue';
 import { beginExternal, drag, finish, track } from '../taskDrag.js';
@@ -29,7 +29,7 @@ const byStage = computed(() => {
   return map;
 });
 
-const overdue = (t) => !t.done && t.due_at && new Date(t.due_at) < new Date();
+const overdue = (t) => !t.done && isLate(t.due_at);
 
 /** Position between the neighbours at `index` once the dragged task is taken out of the list. */
 function positionAt(list, index) {
@@ -126,7 +126,7 @@ onBeforeUnmount(() => { stopFollowing(); sortables.forEach((s) => s.destroy()); 
             <span v-if="t.attachment_count" class="attach-count" :title="`${t.attachment_count} pièce(s) jointe(s)`"><Paperclip :size="13" aria-hidden="true" />{{ t.attachment_count }}</span>
             <span v-if="t.due_at" class="due" :class="{ late: overdue(t) }">
               <Clock :size="14" aria-hidden="true" />{{ formatDue(t.due_at) }}
-              <Bell v-if="t.reminder_minutes !== null && !t.done" :size="14" aria-label="Rappel actif" />
+              <template v-if="t.reminder_hour != null && !t.done"><Bell :size="14" aria-label="Rappel" />{{ formatHour(t.reminder_hour) }}</template>
             </span>
             <span v-if="t.notes" class="notes">{{ notesPreview(t.notes) }}</span>
           </span>

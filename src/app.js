@@ -22,7 +22,7 @@ export function createApp(db, {
   staticDir,
   secureCookies = 'auto',
   trustProxy = 1,
-  defaultReminderMinutes = 60,
+  defaultReminderHour = 8,
   fetchImpl,
   attachmentsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'taskman-files-')),
   maxAttachmentBytes = 25 * 1024 * 1024,
@@ -55,7 +55,7 @@ export function createApp(db, {
   app.use('/api/app', requireUser, appRoutes({ fetchImpl }));
   app.use('/api/clients', requireUser, clientRoutes(db));
   app.use('/api/projects', requireUser, projectRoutes(db));
-  app.use('/api/tasks', requireUser, taskRoutes(db, { defaultReminderMinutes }));
+  app.use('/api/tasks', requireUser, taskRoutes(db, { defaultReminderHour }));
   app.use('/api/push', requireUser, pushRoutes(db, notifier));
   app.use('/api/tokens', requireUser, tokenRoutes(db));
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Route inconnue.' }));

@@ -28,7 +28,7 @@ const app = createApp(db, {
   notifier,
   staticDir: env.STATIC_DIR ?? path.join(root, 'client', 'dist'),
   secureCookies: secure === 'auto' ? 'auto' : secure === 'true',
-  defaultReminderMinutes: Number(env.DEFAULT_REMINDER_MINUTES ?? 60),
+  defaultReminderHour: Number(env.DEFAULT_REMINDER_HOUR ?? 8),
   attachmentsDir: path.join(dataDir, 'attachments'),
   maxAttachmentBytes: Number(env.ATTACHMENT_MAX_MB ?? 25) * 1024 * 1024,
 });

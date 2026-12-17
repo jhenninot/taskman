@@ -10,7 +10,6 @@ import android.widget.RemoteViews;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,8 +20,17 @@ import org.json.JSONObject;
 /** Home screen widget: tasks due today and overdue ones, plus a "+" button. */
 public class TaskWidget extends AppWidgetProvider {
     private static final int MAX_ROWS = 6;
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.FRANCE);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.FRANCE);
+
+    static LocalDate dueDay(String value, ZoneId zone) {
+        if (value == null || value.length() < 10 || "null".equals(value)) return null;
+        try {
+            if (value.length() == 10) return LocalDate.parse(value);
+            return Instant.parse(value).atZone(zone).toLocalDate();
+        } catch (Exception e) {
+            return null;
+        }
+    }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
@@ -34,27 +42,23 @@ public class TaskWidget extends AppWidgetProvider {
     static void store(Context context, JSONArray tasks, JSONArray projects, boolean loggedIn) {
         ZoneId zone = ZoneId.systemDefault();
         LocalDate today = LocalDate.now(zone);
-        long endOfDay = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();
-        long now = System.currentTimeMillis();
         List<JSONObject> rows = new ArrayList<>();
         for (int i = 0; i < tasks.length(); i++) {
             JSONObject t = tasks.optJSONObject(i);
             if (t == null || t.optInt("done", 0) != 0) continue;
-            long due;
-            try {
-                due = Instant.parse(t.optString("due_at", "")).toEpochMilli();
-            } catch (Exception e) {
-                continue;
-            }
-            if (due >= endOfDay) continue;
-            ZonedDateTime dueLocal = Instant.ofEpochMilli(due).atZone(zone);
+            // The due date is a day « AAAA-MM-JJ » (older servers sent a date-time: keep its day).
+            LocalDate day = dueDay(t.optString("due_at", ""), zone);
+            if (day == null || day.isAfter(today)) continue;
+            int hour = t.isNull("reminder_hour") ? -1 : t.optInt("reminder_hour", -1);
+            boolean late = day.isBefore(today);
             try {
                 JSONObject row = new JSONObject();
                 row.put("id", t.optInt("id"));
                 row.put("title", t.optString("title"));
-                row.put("due", due);
-                row.put("time", dueLocal.toLocalDate().isBefore(today) ? DAY.format(dueLocal) : TIME.format(dueLocal));
-                row.put("late", due < now);
+                // Sort key: day, then reminder hour (tasks without one last).
+                row.put("due", day.toEpochDay() * 100 + (hour < 0 ? 99 : hour));
+                row.put("time", late ? DAY.format(day) : hour < 0 ? "" : hour + " h");
+                row.put("late", late);
                 rows.add(row);
             } catch (Exception ignored) {
                 // JSONObject.put only throws on invalid numbers.

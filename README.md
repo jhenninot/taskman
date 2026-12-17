@@ -10,7 +10,7 @@ Gestionnaire de tâches auto-hébergé : projets, tâches avec échéance, rappe
 - **Déplacer vers un projet** : sur tous les écrans, une tâche se glisse sur un projet du menu, ou sur une carte ou pastille projet du tableau de bord. Sur mobile, appui long puis glisser sur la barre de projets qui apparaît en bas. Le bouton « Déplacer vers… » de la fiche fait de même. La tâche arrive dans Todo (Terminé si elle est terminée), et le bandeau propose **Annuler**.
 - **Tâches** : notes en texte enrichi (gras, italique, titres, listes, citations, liens), assainies côté serveur, et un champ **Lien** (adresse http(s)) affiché en pastille cliquable sur la liste, le Kanban et le tableau de bord, avec la clé du ticket pour les liens Jira (`…/browse/ABC-123`).
 - **Pièces jointes** : fichiers joints aux tâches (bouton Ajouter, glisser-déposer sur la fiche ou directement sur une carte / ligne de tâche, Ctrl+V pour coller une capture, Photo sur mobile). Une même pièce peut être liée à plusieurs tâches. Le menu **Pièces jointes** est la bibliothèque : recherche (nom du fichier ou de la tâche), filtres type / client / projet / non liées / doublons, tri, sélection multiple (bouton Sélectionner, Ctrl+clic, Maj+clic) pour lier, retirer des tâches, télécharger en zip ou supprimer en lot, fusion des doublons (même contenu : la copie la plus ancienne garde toutes les tâches), aperçu (images, PDF, texte), ouvrir, télécharger, renommer, lier à une autre tâche, supprimer. Retirer une pièce d'une tâche, ou supprimer la tâche, la laisse dans la bibliothèque (« Non liée »). Un trombone indique le nombre de pièces sur les tâches.
-- **Rappels** : Web Push (VAPID). Le serveur vérifie les échéances toutes les 30 s et prévient tous les appareils abonnés, même appli fermée. Par défaut : 1 h avant l'échéance (modifiable par tâche).
+- **Rappels** : Web Push (VAPID). Le serveur vérifie les échéances toutes les 30 s et prévient tous les appareils abonnés, même appli fermée. Une échéance est un jour (sans heure) ; le rappel sonne ce jour-là à l'heure choisie (8 h à 22 h par pas de 2 h, 8 h par défaut, ou aucun).
 
 ## Déploiement avec Docker
 
@@ -59,7 +59,7 @@ Le jeton est lié au compte qui l'a généré : Claude voit et modifie uniquemen
 | Projets et Kanban | `create_project`, `update_project`, `delete_project`, `add_stage`, `rename_stage`, `reorder_stages`, `delete_stage` |
 | Clients | `create_client`, `update_client`, `delete_client` |
 
-Les dates s'échangent en heure locale (`AAAA-MM-JJTHH:MM`, une date seule = 9 h), les notes en Markdown (converties en HTML assaini). Les outils de suppression sont annotés comme destructifs, donc Claude demande confirmation. Les outils appellent l'API REST de l'appli en interne : mêmes règles de validation, d'étapes et de rappels que l'interface.
+Les échéances s'échangent en jours (`AAAA-MM-JJ`) et le rappel en heure du jour (`reminder_hour`, 8 à 22), les notes en Markdown (converties en HTML assaini). Les outils de suppression sont annotés comme destructifs, donc Claude demande confirmation. Les outils appellent l'API REST de l'appli en interne : mêmes règles de validation, d'étapes et de rappels que l'interface.
 
 ## Application Android
 
@@ -139,7 +139,7 @@ Les fichiers `.eml` d'autres messageries (Thunderbird, Apple Mail…) fonctionne
 | --- | --- | --- |
 | `ADMIN_USER`, `ADMIN_PASSWORD` | — | Premier compte (créé seulement si la base est vide) |
 | `PUBLIC_URL` | — | URL publique HTTPS, sert de contact VAPID |
-| `DEFAULT_REMINDER_MINUTES` | `60` | Rappel par défaut avant l'échéance |
+| `DEFAULT_REMINDER_HOUR` | `8` | Heure du rappel par défaut, le jour de l'échéance |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | générées | Clés Web Push fixes (sinon générées une fois et stockées en base) |
 | `VAPID_SUBJECT` | `PUBLIC_URL` | Contact VAPID (`mailto:` ou `https:`) |
 | `COOKIE_SECURE` | `auto` | `auto`, `true` ou `false` |

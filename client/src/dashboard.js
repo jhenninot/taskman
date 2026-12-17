@@ -4,14 +4,16 @@ import { PRIORITY_RANK } from './priority.js';
 /** Time bucket of an open task: late | today | week (next 7 days) | later | none (no due date). */
 export function bucket(task, now = new Date()) {
   if (!task.due_at) return 'none';
-  if (new Date(task.due_at) < now) return 'late';
   const diff = dayDiff(task.due_at, now);
-  if (diff <= 0) return 'today';
+  if (diff < 0) return 'late';
+  if (diff === 0) return 'today';
   if (diff <= 7) return 'week';
   return 'later';
 }
 
-export const byDue = (a, b) => (a.due_at ?? '￿').localeCompare(b.due_at ?? '￿') || a.id - b.id;
+/** By due day, then reminder hour (none last), then creation. */
+export const byDue = (a, b) => (a.due_at ?? '￿').localeCompare(b.due_at ?? '￿')
+  || (a.reminder_hour ?? 99) - (b.reminder_hour ?? 99) || a.id - b.id;
 /** Dashboard lists: highest priority first (Traitement immédiat on top), then by due date. */
 export const byPriorityThenDue = (a, b) => (PRIORITY_RANK[a.priority] ?? 2) - (PRIORITY_RANK[b.priority] ?? 2) || byDue(a, b);
 

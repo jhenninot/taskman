@@ -5,7 +5,7 @@ import {
 } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
 import { api, setUnauthorizedHandler } from './api.js';
-import { dayDiff, dueOnDay, formatDue } from './dates.js';
+import { DEFAULT_REMINDER_HOUR, dayDiff, formatDue, isLate, todayKey } from './dates.js';
 import { syncPush } from './push.js';
 import { filterByClient, groupByClient } from './clients.js';
 import { fileDrag, installFileDrop } from './attachments.js';
@@ -26,8 +26,6 @@ import { drag, dropClass, onTaskDrop, onTaskDropDay, vTaskDrag } from './taskDra
 import { byPriority, isUrgent, matchesFilter } from './priority.js';
 import { IMPORTANCES, PRIORITIES } from './priorityUi.js';
 import { ANDROID_APK_URL, isAndroidBrowser, isNative, nativeCall, nativeSync, sharedTaskDraft } from './native.js';
-
-const DEFAULT_REMINDER = 60;
 
 const user = ref(undefined); // undefined = loading, null = logged out
 const projects = ref([]);
@@ -238,7 +236,7 @@ const groupOpenCount = (g) => g.projects.reduce((n, p) => n + (p.open_count ?? 0
 
 const projectById = computed(() => Object.fromEntries(projects.value.map((p) => [p.id, p])));
 const open = computed(() => tasks.value.filter((t) => !t.done));
-const overdue = (t) => t.due_at && new Date(t.due_at) < new Date();
+const overdue = (t) => isLate(t.due_at);
 
 const views = computed(() => [
   { key: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard, count: null },
@@ -329,16 +327,16 @@ function announceMove(taskId, projectId, back) {
 
 onTaskDrop(moveToProject);
 
-/** Calendar column: a task dropped on a day gets that day as due date (same time, 09:00 if it had none). */
+/** Calendar column: a task dropped on a day gets that day as due date (its reminder hour is kept). */
 async function moveToDay(task, key) {
   const local = tasks.value.find((t) => t.id === task?.id);
   if (!local) return;
-  const dueAt = dueOnDay(local.due_at, key);
+  const dueAt = key;
   if (dueAt === local.due_at) return;
-  const back = { due_at: local.due_at, reminder_minutes: local.reminder_minutes };
+  const back = { due_at: local.due_at, reminder_hour: local.reminder_hour };
   const patch = { due_at: dueAt };
   // A task without a due date had no reminder: it gets the default one, like a new task.
-  if (!local.due_at && local.reminder_minutes == null) patch.reminder_minutes = DEFAULT_REMINDER;
+  if (!local.due_at && local.reminder_hour == null) patch.reminder_hour = DEFAULT_REMINDER_HOUR;
   await guard(async () => {
     Object.assign(local, await api.updateTask(local.id, patch));
     notify(`Échéance : ${formatDue(dueAt)}`, {
@@ -367,13 +365,8 @@ function select(v) {
   menuOpen.value = false;
 }
 
-/** Default due date for tasks added from "Aujourd'hui": 18:00, or the next hour when it is later. */
-function todayDue() {
-  const d = new Date();
-  if (d.getHours() < 17) d.setHours(18, 0, 0, 0);
-  else d.setHours(Math.min(d.getHours() + 1, 23), d.getHours() >= 23 ? 59 : 0, 0, 0);
-  return d.toISOString();
-}
+/** Due day for tasks added from "Aujourd'hui". */
+const todayDue = () => todayKey();
 
 async function quickAdd() {
   const title = quickTitle.value.trim();
@@ -681,7 +674,7 @@ async function deleteProject() {
 
     <TaskEditor
       v-if="editingTask" :key="editingTask.id ?? 'new'" :task="editingTask" :projects="projects"
-      :default-reminder="DEFAULT_REMINDER" @save="saveTask" @delete="deleteTask" @close="editingTask = null"
+      :default-reminder="DEFAULT_REMINDER_HOUR" @save="saveTask" @delete="deleteTask" @close="editingTask = null"
       @attachments="editingTask.attachment_count = $event; libraryVersion++" @error="notify"
       :clients="clients"
     />

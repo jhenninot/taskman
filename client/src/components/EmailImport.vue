@@ -2,7 +2,6 @@
 import { Mail, Paperclip, Search } from 'lucide-vue-next';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { api } from '../api.js';
-import { fromLocalInput } from '../dates.js';
 import { readEmail } from '../email.js';
 import { useEscape } from '../escape.js';
 import { fileLook, formatSize } from '../attachments.js';
@@ -103,7 +102,7 @@ async function submit() {
         notes: form.notes,
         project_id: form.project_id,
         stage_id: form.project_id ? form.stage_id : null,
-        due_at: form.due ? fromLocalInput(form.due) : null,
+        due_at: form.due || null,
         priority: form.priority,
         importance: form.importance,
       });
@@ -165,7 +164,7 @@ async function submit() {
             </label>
             <label>
               Échéance
-              <input v-model="form.due" type="datetime-local" />
+              <input v-model="form.due" type="date" />
             </label>
           </div>
           <div class="field">

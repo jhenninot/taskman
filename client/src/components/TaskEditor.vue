@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { api } from '../api.js';
 import { ExternalLink, FolderInput, Link, Maximize2, Minimize2, RotateCcw, X } from 'lucide-vue-next';
-import { REMINDER_CHOICES, fromLocalInput, toLocalInput } from '../dates.js';
+import { DEFAULT_REMINDER_HOUR, REMINDER_CHOICES } from '../dates.js';
 import { linkLabel } from '../links.js';
 import MoveSheet from './MoveSheet.vue';
 import ProjectOptions from './ProjectOptions.vue';
@@ -16,7 +16,7 @@ const props = defineProps({
   task: { type: Object, required: true },
   projects: { type: Array, required: true },
   clients: { type: Array, default: () => [] },
-  defaultReminder: { type: Number, default: 60 },
+  defaultReminder: { type: Number, default: DEFAULT_REMINDER_HOUR },
 });
 const emit = defineEmits(['save', 'delete', 'close', 'attachments', 'error']);
 const attachments = ref(null);
@@ -80,8 +80,8 @@ const form = reactive({
   notes: props.task.notes ?? '',
   link: props.task.link ?? '',
   project_id: props.task.project_id ?? null,
-  due: toLocalInput(props.task.due_at),
-  reminder_minutes: props.task.id ? props.task.reminder_minutes : props.defaultReminder,
+  due: props.task.due_at ?? '',
+  reminder_hour: props.task.id && props.task.due_at ? props.task.reminder_hour : props.defaultReminder,
   done: props.task.done ?? false,
   stage_id: props.task.stage_id ?? null,
   priority: props.task.priority ?? 'medium',
@@ -125,14 +125,14 @@ function save() {
     error.value = 'Le lien doit être une adresse web, par ex. https://…';
     return;
   }
-  const due_at = fromLocalInput(form.due);
+  const due_at = form.due || null;
   const data = {
     title: form.title.trim(),
     notes: form.notes,
     link: normalizedLink.value,
     project_id: form.project_id,
     due_at,
-    reminder_minutes: due_at ? form.reminder_minutes : null,
+    reminder_hour: due_at ? form.reminder_hour : null,
     done: form.done,
     priority: form.priority,
     importance: form.importance,
@@ -212,11 +212,11 @@ function save() {
       <div class="row">
         <label>
           Échéance
-          <input v-model="form.due" type="datetime-local" />
+          <input v-model="form.due" type="date" />
         </label>
         <label>
           Rappel
-          <select v-model="form.reminder_minutes" :disabled="!form.due">
+          <select v-model="form.reminder_hour" :disabled="!form.due">
             <option v-for="c in REMINDER_CHOICES" :key="String(c.value)" :value="c.value">{{ c.label }}</option>
           </select>
         </label>

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import {
-  badRequest, notFound, optionalDate, optionalLink, optionalMinutes, optionalString, parseId, requiredTitle,
+  badRequest, notFound, optionalDay, optionalHour, optionalLink, optionalString, parseId, requiredTitle,
 } from '../validate.js';
 import { appendLinkToNotes, escapeHtml, sanitizeNotes } from '../richtext.js';
 import { stageStore } from '../stages.js';
@@ -23,22 +23,21 @@ function choiceFilter(value, values) {
 const PRIORITY_RANK = "CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END";
 
 /**
- * Computes when the reminder fires. Returns { remind_at, reminded_at }.
- * - no due date or reminder disabled: nothing to send;
- * - reminder time already passed but task still upcoming: send as soon as possible;
- * - task already overdue: considered sent, so editing an old task does not notify.
+ * Computes when the reminder fires: the due day (« AAAA-MM-JJ ») at the reminder hour, in the server
+ * time zone. Returns { remind_at, reminded_at }.
+ * - no due day or reminder disabled: nothing to send;
+ * - reminder time already passed: considered sent, so setting or editing a task never notifies late.
  */
-export function scheduleReminder(dueAt, reminderMinutes, now = new Date()) {
-  if (!dueAt || reminderMinutes === null || reminderMinutes === undefined) {
+export function scheduleReminder(dueDay, reminderHour, now = new Date()) {
+  if (!dueDay || reminderHour === null || reminderHour === undefined) {
     return { remind_at: null, reminded_at: null };
   }
-  const due = new Date(dueAt);
-  const remind = new Date(due.getTime() - reminderMinutes * 60_000);
-  if (due <= now) return { remind_at: remind.toISOString(), reminded_at: now.toISOString() };
-  return { remind_at: (remind < now ? now : remind).toISOString(), reminded_at: null };
+  const [y, m, d] = dueDay.split('-').map(Number);
+  const remind = new Date(y, m - 1, d, reminderHour);
+  return { remind_at: remind.toISOString(), reminded_at: remind <= now ? now.toISOString() : null };
 }
 
-export function taskRoutes(db, { defaultReminderMinutes }) {
+export function taskRoutes(db, { defaultReminderHour }) {
   const router = Router();
   const stages = stageStore(db);
   const COLS = '*, (SELECT COUNT(*) FROM task_attachments ta WHERE ta.task_id = tasks.id) AS attachment_count';
@@ -113,9 +112,9 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
     const notes = sanitizeNotes(optionalString(body, 'notes', { max: 100_000 }) ?? '');
     const link = optionalLink(body, 'link') ?? '';
     const projectId = assertProjectOwned(db, body.project_id ?? null, req.user.id);
-    const dueAt = optionalDate(body, 'due_at') ?? null;
-    let reminder = optionalMinutes(body, 'reminder_minutes');
-    if (reminder === undefined) reminder = dueAt ? defaultReminderMinutes : null;
+    const dueAt = optionalDay(body, 'due_at') ?? null;
+    let reminder = optionalHour(body, 'reminder_hour');
+    if (reminder === undefined) reminder = dueAt ? defaultReminderHour : null;
     const { remind_at, reminded_at } = scheduleReminder(dueAt, reminder);
     let stage = null;
     if (projectId !== null) {
@@ -125,7 +124,7 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
     const priority = optionalChoice(body, 'priority', PRIORITIES) ?? 'medium';
     const importance = optionalChoice(body, 'importance', IMPORTANCES) ?? 'none';
     const info = db.prepare(`
-      INSERT INTO tasks (user_id, project_id, title, notes, link, due_at, reminder_minutes, remind_at, reminded_at,
+      INSERT INTO tasks (user_id, project_id, title, notes, link, due_at, reminder_hour, remind_at, reminded_at,
         stage_id, position, done, done_at, priority, importance)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(req.user.id, projectId, title, notes, link, dueAt, reminder, remind_at,
       reminded_at, stage?.id ?? null, stage ? stages.nextTaskPosition(stage.id) : 0, done, done ? new Date().toISOString() : null,
@@ -146,10 +145,10 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
     next.priority = optionalChoice(body, 'priority', PRIORITIES) ?? task.priority;
     next.importance = optionalChoice(body, 'importance', IMPORTANCES) ?? task.importance;
     if ('project_id' in body) next.project_id = assertProjectOwned(db, body.project_id, req.user.id);
-    const dueAt = optionalDate(body, 'due_at');
+    const dueAt = optionalDay(body, 'due_at');
     if (dueAt !== undefined) next.due_at = dueAt;
-    const reminder = optionalMinutes(body, 'reminder_minutes');
-    if (reminder !== undefined) next.reminder_minutes = reminder;
+    const reminder = optionalHour(body, 'reminder_hour');
+    if (reminder !== undefined) next.reminder_hour = reminder;
     if ('done' in body) {
       if (typeof body.done !== 'boolean') throw badRequest('« done » doit être un booléen.');
       next.done = body.done ? 1 : 0;
@@ -179,12 +178,12 @@ export function taskRoutes(db, { defaultReminderMinutes }) {
       }
     }
     if (next.done !== task.done) next.done_at = next.done ? new Date().toISOString() : null;
-    if (next.due_at !== task.due_at || next.reminder_minutes !== task.reminder_minutes) {
-      Object.assign(next, scheduleReminder(next.due_at, next.reminder_minutes));
+    if (next.due_at !== task.due_at || next.reminder_hour !== task.reminder_hour) {
+      Object.assign(next, scheduleReminder(next.due_at, next.reminder_hour));
     }
     db.prepare(`
       UPDATE tasks SET title = @title, notes = @notes, link = @link, project_id = @project_id, due_at = @due_at,
-        reminder_minutes = @reminder_minutes, remind_at = @remind_at, reminded_at = @reminded_at,
+        reminder_hour = @reminder_hour, remind_at = @remind_at, reminded_at = @reminded_at,
         done = @done, done_at = @done_at, stage_id = @stage_id, position = @position,
         priority = @priority, importance = @importance, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
       WHERE id = @id`).run(next);

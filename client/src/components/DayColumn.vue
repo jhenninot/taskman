@@ -1,7 +1,7 @@
 <script setup>
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-vue-next';
+import { Bell, CalendarDays, ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
-import { dayKey } from '../dates.js';
+import { DEFAULT_REMINDER_HOUR, dayKey, formatHour, isLate, parseDay } from '../dates.js';
 import { byDue } from '../dashboard.js';
 import { drag, vTaskDrag } from '../taskDrag.js';
 
@@ -18,20 +18,16 @@ const emit = defineEmits(['open']);
 const DAYS = 12;
 const offset = ref(0); // first shown day, in days from today (moves by a week)
 
-const time = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const weekday = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric' });
 const short = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' });
 
 const open = computed(() => props.tasks.filter((t) => !t.done && t.due_at).sort(byDue));
-const late = computed(() => {
-  const now = new Date();
-  return open.value.filter((t) => new Date(t.due_at) < now && dayKey(new Date(t.due_at)) !== dayKey(now));
-});
+const late = computed(() => open.value.filter((t) => isLate(t.due_at)));
 
 const days = computed(() => {
   const today = new Date();
   const byDay = {};
-  for (const t of open.value) (byDay[dayKey(new Date(t.due_at))] ??= []).push(t);
+  for (const t of open.value) (byDay[t.due_at] ??= []).push(t);
   return Array.from({ length: DAYS }, (_, i) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset.value + i);
     const n = offset.value + i;
@@ -55,7 +51,12 @@ const color = (t) => props.projectById[t.project_id]?.color ?? 'var(--muted)';
 // While a task hovers a day, it shows there as a dashed preview (and leaves its current day).
 const shown = (d) => d.tasks.filter((t) => !(t.id === drag.task?.id && drag.overDay && drag.overDay !== d.key));
 const preview = (d) => drag.task && drag.overDay === d.key && !d.tasks.some((t) => t.id === drag.task.id);
-const previewTime = computed(() => (drag.task?.due_at ? time.format(new Date(drag.task.due_at)) : '09:00'));
+// Reminder hour shown next to a task (the default one for a task that had no due date yet).
+const reminderOf = (t) => (t.done ? null : t.reminder_hour);
+const previewHour = computed(() => {
+  const t = drag.task;
+  return t?.due_at ? t.reminder_hour : (t?.reminder_hour ?? DEFAULT_REMINDER_HOUR);
+});
 </script>
 
 <template>
@@ -75,7 +76,7 @@ const previewTime = computed(() => (drag.task?.due_at ? time.format(new Date(dra
         <div class="dday-head"><b>En retard</b><small>{{ late.length }}</small></div>
         <button v-for="t in late" :key="t.id" v-task-drag="t" class="dtask" @click="emit('open', t)">
           <i :style="{ background: color(t) }"></i><span class="dtask-title">{{ t.title }}</span>
-          <small>{{ short.format(new Date(t.due_at)) }}</small>
+          <small>{{ short.format(parseDay(t.due_at)) }}</small>
         </button>
       </section>
 
@@ -90,11 +91,11 @@ const previewTime = computed(() => (drag.task?.due_at ? time.format(new Date(dra
         </div>
         <button v-for="t in shown(d)" :key="t.id" v-task-drag="t" class="dtask" @click="emit('open', t)">
           <i :style="{ background: color(t) }"></i><span class="dtask-title">{{ t.title }}</span>
-          <small>{{ time.format(new Date(t.due_at)) }}</small>
+          <small v-if="reminderOf(t) != null" class="dtask-bell" title="Rappel"><Bell :size="12" aria-hidden="true" />{{ formatHour(t.reminder_hour) }}</small>
         </button>
         <div v-if="preview(d)" class="dtask incoming" aria-hidden="true">
           <i :style="{ background: color(drag.task) }"></i><span class="dtask-title">{{ drag.task.title }}</span>
-          <small>{{ previewTime }}</small>
+          <small v-if="previewHour != null" class="dtask-bell"><Bell :size="12" aria-hidden="true" />{{ formatHour(previewHour) }}</small>
         </div>
       </section>
     </div>

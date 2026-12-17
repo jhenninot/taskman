@@ -83,7 +83,7 @@ async function changePassword() {
         <h3>Notifications</h3>
         <p v-if="!support.ok" class="hint">{{ support.reason }}</p>
         <template v-else>
-          <p class="hint">Recevez un rappel avant l’échéance de vos tâches, même appli fermée.</p>
+          <p class="hint">Recevez un rappel le jour de l’échéance de vos tâches, à l’heure choisie, même appli fermée.</p>
           <div class="actions">
             <button type="button" :class="pushOn ? '' : 'primary'" :disabled="busy" @click="togglePush">
               {{ pushOn ? 'Désactiver sur cet appareil' : 'Activer sur cet appareil' }}

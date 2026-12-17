@@ -55,15 +55,19 @@
         <label>Étape <select id="stage"></select></label>
       </div>
       <div class="two">
-        <label>Échéance <input id="due" type="datetime-local" /></label>
+        <label>Échéance <input id="due" type="date" /></label>
         <label>Rappel
           <select id="reminder">
-            <option value="">Par défaut</option>
+            <option value="">Par défaut (8 h)</option>
             <option value="none">Aucun</option>
-            <option value="0">À l'heure</option>
-            <option value="15">15 min avant</option>
-            <option value="60">1 h avant</option>
-            <option value="1440">1 jour avant</option>
+            <option value="8">8 h</option>
+            <option value="10">10 h</option>
+            <option value="12">12 h</option>
+            <option value="14">14 h</option>
+            <option value="16">16 h</option>
+            <option value="18">18 h</option>
+            <option value="20">20 h</option>
+            <option value="22">22 h</option>
           </select>
         </label>
       </div>

@@ -4,8 +4,6 @@ import { createUser } from '../src/auth.js';
 import { scheduleReminder } from '../src/routes/tasks.js';
 import { loggedIn, setup } from './helpers.js';
 
-const inMinutes = (m) => new Date(Date.now() + m * 60_000).toISOString();
-
 test('projects CRUD with open task count', async () => {
   const { app, db } = setup();
   const agent = await loggedIn(app, db);
@@ -26,10 +24,20 @@ test('tasks CRUD, filters and done toggle', async () => {
   const { app, db } = setup();
   const agent = await loggedIn(app, db);
   const { body: p } = await agent.post('/api/projects').send({ name: 'Vélo' }).expect(201);
-  const { body: t1 } = await agent.post('/api/tasks').send({ title: 'Changer la chaîne', project_id: p.id, due_at: inMinutes(120) }).expect(201);
+  const { body: t1 } = await agent.post('/api/tasks').send({ title: 'Changer la chaîne', project_id: p.id, due_at: '2030-05-14' }).expect(201);
   await agent.post('/api/tasks').send({ title: 'Sans projet' }).expect(201);
   assert.equal(t1.done, false);
-  assert.equal(t1.reminder_minutes, 60, 'default reminder applies when there is a due date');
+  assert.equal(t1.due_at, '2030-05-14');
+  assert.equal(t1.reminder_hour, 8, 'default reminder (8 h) applies when there is a due date');
+  assert.equal(new Date(t1.remind_at).getTime(), new Date(2030, 4, 14, 8).getTime());
+  const { body: moved } = await agent.patch(`/api/tasks/${t1.id}`).send({ due_at: '2030-05-20', reminder_hour: 18 }).expect(200);
+  assert.equal(new Date(moved.remind_at).getTime(), new Date(2030, 4, 20, 18).getTime());
+  // Older clients still send a date-time: only its day is kept.
+  const { body: legacy } = await agent.patch(`/api/tasks/${t1.id}`).send({ due_at: new Date(2030, 4, 21, 15, 30).toISOString() }).expect(200);
+  assert.equal(legacy.due_at, '2030-05-21');
+  assert.equal(legacy.reminder_hour, 18);
+  await agent.patch(`/api/tasks/${t1.id}`).send({ due_at: '2030-02-30' }).expect(400);
+  await agent.patch(`/api/tasks/${t1.id}`).send({ reminder_hour: 24 }).expect(400);
 
   assert.equal((await agent.get(`/api/tasks?project_id=${p.id}`)).body.length, 1);
   assert.equal((await agent.get('/api/tasks?project_id=none')).body.length, 1);
@@ -61,15 +69,15 @@ test('a user cannot see or touch another user\'s data', async () => {
   await bob.post('/api/tasks').send({ title: 'Intrus', project_id: p.id }).expect(400);
 });
 
-test('scheduleReminder handles upcoming, late and overdue tasks', () => {
-  const now = new Date('2026-12-09T10:00:00Z');
-  assert.deepEqual(scheduleReminder(null, 15, now), { remind_at: null, reminded_at: null });
-  assert.deepEqual(scheduleReminder('2026-12-09T12:00:00.000Z', null, now), { remind_at: null, reminded_at: null });
-  assert.deepEqual(scheduleReminder('2026-12-09T12:00:00.000Z', 15, now), { remind_at: '2026-12-09T11:45:00.000Z', reminded_at: null });
-  // Reminder time already passed but task not yet due: send now.
-  assert.deepEqual(scheduleReminder('2026-12-09T10:05:00.000Z', 15, now), { remind_at: '2026-12-09T10:00:00.000Z', reminded_at: null });
-  // Already overdue: no notification.
-  assert.equal(scheduleReminder('2026-12-09T09:00:00.000Z', 15, now).reminded_at, now.toISOString());
+test('scheduleReminder: the due day at the reminder hour, already past = considered sent', () => {
+  const now = new Date(2026, 11, 9, 11, 0);
+  assert.deepEqual(scheduleReminder(null, 8, now), { remind_at: null, reminded_at: null });
+  assert.deepEqual(scheduleReminder('2026-12-09', null, now), { remind_at: null, reminded_at: null });
+  assert.deepEqual(scheduleReminder('2026-12-09', 14, now), { remind_at: new Date(2026, 11, 9, 14).toISOString(), reminded_at: null });
+  assert.deepEqual(scheduleReminder('2026-12-10', 8, now), { remind_at: new Date(2026, 11, 10, 8).toISOString(), reminded_at: null });
+  // The hour has passed (same day or an earlier day): no notification.
+  assert.equal(scheduleReminder('2026-12-09', 8, now).reminded_at, now.toISOString());
+  assert.equal(scheduleReminder('2026-12-01', 22, now).reminded_at, now.toISOString());
 });
 
 test('non-JSON writes are rejected', async () => {

@@ -18,7 +18,7 @@ export function setup(options = {}) {
       sent.push({ endpoint: sub.endpoint, message: JSON.parse(payload) });
     },
   });
-  const app = createApp(db, { notifier, secureCookies: false, defaultReminderMinutes: 60, ...options });
+  const app = createApp(db, { notifier, secureCookies: false, defaultReminderHour: 8, ...options });
   return { db, app, notifier, sent };
 }
 

@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { drag, dropClass } from '../taskDrag.js';
-import { dueOnDay } from '../dates.js';
+import { DEFAULT_REMINDER_HOUR, formatHour, parseDay } from '../dates.js';
 
 const props = defineProps({
   projects: { type: Array, required: true },
@@ -16,13 +16,13 @@ const left = computed(() => (drag.x > window.innerWidth - 360
 // Near the bottom (the mobile bar, under the finger) the ghost goes above the pointer.
 const top = computed(() => (drag.y > window.innerHeight - 200 ? drag.y - 110 : drag.y + 10));
 const stageLabel = computed(() => (drag.task?.done ? 'Terminé' : 'Todo'));
-// Over a calendar day: the new due date (same time, 09:00 without one).
+// Over a calendar day: the new due day, and the reminder hour it will keep (8 h for a task without date).
 const dayFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
-const hourFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const dayLabel = computed(() => {
   if (!drag.overDay) return '';
-  const due = new Date(dueOnDay(drag.task?.due_at, drag.overDay));
-  return `${dayFormat.format(due)} · ${hourFormat.format(due)}`;
+  const t = drag.task;
+  const hour = t?.due_at ? t.reminder_hour : (t?.reminder_hour ?? DEFAULT_REMINDER_HOUR);
+  return `${dayFormat.format(parseDay(drag.overDay))}${hour != null ? ` · rappel ${formatHour(hour)}` : ''}`;
 });
 </script>
 

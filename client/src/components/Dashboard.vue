@@ -3,7 +3,7 @@ import {
   CalendarClock, ChevronsUp, CalendarDays, ChevronRight, Clock, Inbox, PartyPopper, Sun, TriangleAlert,
 } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
-import { formatDue } from '../dates.js';
+import { formatDue, isLate } from '../dates.js';
 import { filterByClient, groupByClient } from '../clients.js';
 import { byPriorityThenDue, stageColor, summarize } from '../dashboard.js';
 import TaskInfo from './TaskInfo.vue';
@@ -144,7 +144,7 @@ const groups = computed(() => [
               </span>
               <span class="pfoot">
                 <span class="pct">{{ c.total ? `${c.percent} % terminé` : 'Aucune tâche' }}</span>
-                <span v-if="c.next" class="next" :class="{ late: new Date(c.next.due_at) < new Date() }">
+                <span v-if="c.next" class="next" :class="{ late: isLate(c.next.due_at) }">
                   <Clock :size="14" aria-hidden="true" /><span>{{ c.next.title }} · {{ formatDue(c.next.due_at) }}</span>
                 </span>
               </span>

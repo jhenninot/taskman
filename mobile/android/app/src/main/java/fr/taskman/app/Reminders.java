@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
@@ -24,8 +25,7 @@ final class Reminders {
     /** A reminder at most this late (sync came after its time) still fires immediately. */
     private static final long GRACE_MS = 10L * 60 * 1000;
     private static final String FIRED = "fired_keys";
-    private static final DateTimeFormatter WHEN =
-        DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.FRANCE).withZone(ZoneId.systemDefault());
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE);
 
     private Reminders() {}
 
@@ -115,16 +115,14 @@ final class Reminders {
     /** Same wording as the server's Web Push reminders. */
     private static String body(JSONObject task, String projectName, long firesAt) {
         String when;
-        String dueAt = task.optString("due_at", "");
-        try {
-            long due = Instant.parse(dueAt).toEpochMilli();
-            long minutes = Math.round((due - firesAt) / 60_000.0);
-            if (minutes <= 0) when = "Échéance maintenant";
-            else if (minutes < 60) when = "Échéance dans " + minutes + " min";
-            else when = "Échéance : " + WHEN.format(Instant.ofEpochMilli(due));
-        } catch (Exception e) {
-            when = "Rappel";
-        }
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate day = TaskWidget.dueDay(task.optString("due_at", ""), zone);
+        LocalDate firing = Instant.ofEpochMilli(firesAt).atZone(zone).toLocalDate();
+        if (day == null) when = "Rappel";
+        else if (day.equals(firing)) when = "À faire aujourd’hui";
+        else if (day.equals(firing.plusDays(1))) when = "À faire demain";
+        else if (day.isBefore(firing)) when = "En retard";
+        else when = "À faire le " + WHEN.format(day);
         return projectName == null ? when : when + " · " + projectName;
     }
 

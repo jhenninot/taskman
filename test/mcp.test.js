@@ -106,11 +106,11 @@ test('MCP tools act on the token owner\'s data with the app rules', async () => 
     const recette = stages.find((s) => s.name === 'Recette');
 
     const { data: task } = await call('create_task', {
-      title: 'Maquette accueil', project_id: project.id, due: '2030-05-02T14:30',
+      title: 'Maquette accueil', project_id: project.id, due: '2030-05-02',
       notes: '**Important** : voir avec Paul\n\n- logo\n- couleurs', link: 'https://jira.example.com/browse/BBAPTN-12',
     });
-    assert.equal(task.due, '2030-05-02T14:30');
-    assert.equal(task.reminder_minutes, 60);
+    assert.equal(task.due, '2030-05-02');
+    assert.equal(task.reminder_hour, 8);
     assert.equal(task.stage.name, 'Todo');
     assert.match(task.notes, /\*\*Important\*\*/);
     assert.match(task.notes, /- logo/);
@@ -146,11 +146,11 @@ test('MCP tools act on the token owner\'s data with the app rules', async () => 
 test('get_overview groups open tasks by local day', async () => {
   const now = new Date(2030, 0, 15, 12, 0);
   const tasks = [
-    { id: 1, title: 'Retard', due_at: new Date(2030, 0, 14, 18).toISOString(), project_id: null, notes: '' },
-    { id: 2, title: 'Ce matin', due_at: new Date(2030, 0, 15, 8).toISOString(), project_id: null, notes: '' },
-    { id: 3, title: 'Ce soir', due_at: new Date(2030, 0, 15, 20).toISOString(), project_id: null, notes: '' },
-    { id: 4, title: 'Dans 7 jours', due_at: new Date(2030, 0, 22, 9).toISOString(), project_id: null, notes: '' },
-    { id: 5, title: 'Plus tard', due_at: new Date(2030, 0, 23, 9).toISOString(), project_id: null, notes: '' },
+    { id: 1, title: 'Retard', due_at: '2030-01-14', project_id: null, notes: '' },
+    { id: 2, title: 'Ce matin', due_at: '2030-01-15', project_id: null, notes: '' },
+    { id: 3, title: 'Ce soir', due_at: '2030-01-15', project_id: null, notes: '' },
+    { id: 4, title: 'Dans 7 jours', due_at: '2030-01-22', project_id: null, notes: '' },
+    { id: 5, title: 'Plus tard', due_at: '2030-01-23', project_id: null, notes: '' },
     { id: 6, title: 'Sans date', due_at: null, project_id: null, notes: '' },
   ];
   const api = async (_m, path) => (path.startsWith('/tasks') ? tasks : []);

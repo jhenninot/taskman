@@ -112,10 +112,10 @@ $('form-new').addEventListener('submit', async (e) => {
     };
     if (body.project_id && $('stage').value) body.stage_id = Number($('stage').value);
     if ($('due').value) {
-      body.due_at = new Date($('due').value).toISOString();
+      body.due_at = $('due').value;
       const r = $('reminder').value;
-      if (r === 'none') body.reminder_minutes = null;
-      else if (r !== '') body.reminder_minutes = Number(r);
+      if (r === 'none') body.reminder_hour = null;
+      else if (r !== '') body.reminder_hour = Number(r);
     }
     const task = await api(cfg, 'POST', '/tasks', body);
     await chrome.storage.local.set({ lastProject: $('project').value });
@@ -174,7 +174,7 @@ function renderResults(tasks) {
     meta.textContent = [
       project ? `${project.name}${stage ? ` › ${stage.name}` : ''}` : 'Sans projet',
       { minor: 'mineure', major: 'majeure', blocking: 'bloquante' }[t.importance] ?? null,
-      t.due_at ? `échéance ${dateFmt.format(new Date(t.due_at))}` : null,
+      t.due_at ? `échéance ${dateFmt.format(new Date(`${t.due_at.slice(0, 10)}T12:00`))}` : null,
       t.link ? 'a déjà un lien' : 'pas de lien',
     ].filter(Boolean).join(' · ');
     text.append(title, meta);

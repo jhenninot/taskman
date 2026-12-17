@@ -41,6 +41,41 @@ export function optionalDate(body, key) {
   return d.toISOString();
 }
 
+const pad2 = (n) => String(n).padStart(2, '0');
+/** 'AAAA-MM-JJ' of a Date, in the server time zone (TZ = Europe/Paris in the container). */
+export const localDayKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+/**
+ * A due day « AAAA-MM-JJ ». A full date-time (older clients) is accepted and reduced to its day,
+ * in the server time zone. undefined when absent, null to clear, 400 when invalid.
+ */
+export function optionalDay(body, key) {
+  if (!(key in body)) return undefined;
+  const v = body[key];
+  if (v === null || v === '') return null;
+  if (typeof v === 'string') {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (m) {
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      if (localDayKey(d) === v) return v;
+    } else if (/^\d{4}-\d{2}-\d{2}T/.test(v)) {
+      const d = new Date(v);
+      if (!Number.isNaN(d.getTime())) return localDayKey(d);
+    }
+  }
+  throw badRequest(`« ${key} » doit être une date AAAA-MM-JJ.`);
+}
+
+/** Reminder hour on the due day (0 to 23), null for no reminder. */
+export function optionalHour(body, key) {
+  if (!(key in body)) return undefined;
+  const v = body[key];
+  if (v === null || v === '') return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 23) throw badRequest(`« ${key} » doit être une heure entre 0 et 23.`);
+  return n;
+}
+
 export function optionalMinutes(body, key) {
   if (!(key in body)) return undefined;
   const v = body[key];

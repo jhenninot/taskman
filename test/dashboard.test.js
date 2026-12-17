@@ -3,12 +3,11 @@ import { test } from 'node:test';
 import { bucket, summarize } from '../client/src/dashboard.js';
 
 const now = new Date(2026, 11, 9, 12, 0); // mercredi 9 déc. 2026, 12:00
-const at = (d, h = 18) => new Date(2026, 11, d, h, 0).toISOString();
+const at = (d) => `2026-12-${String(d).padStart(2, '0')}`;
 
 test('bucket classe les tâches par échéance', () => {
   assert.equal(bucket({ due_at: at(8) }, now), 'late');
-  assert.equal(bucket({ due_at: at(9, 10) }, now), 'late');
-  assert.equal(bucket({ due_at: at(9, 18) }, now), 'today');
+  assert.equal(bucket({ due_at: at(9) }, now), 'today', 'a task is on time all its day long');
   assert.equal(bucket({ due_at: at(10) }, now), 'week');
   assert.equal(bucket({ due_at: at(16) }, now), 'week');
   assert.equal(bucket({ due_at: at(17) }, now), 'later');

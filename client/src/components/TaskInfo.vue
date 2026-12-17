@@ -3,7 +3,7 @@
 import { Bell, Clock, Paperclip } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { stageOf } from '../dashboard.js';
-import { formatDue } from '../dates.js';
+import { formatDue, formatHour, isLate } from '../dates.js';
 import { notesPreview } from '../links.js';
 import ImportanceBadge from './ImportanceBadge.vue';
 import PriorityIcon from './PriorityIcon.vue';
@@ -23,7 +23,7 @@ const t = computed(() => props.task);
 const project = computed(() => props.projectById[t.value.project_id] ?? null);
 const client = computed(() => props.clientById[project.value?.client_id] ?? null);
 const stage = computed(() => stageOf(t.value, project.value));
-const late = computed(() => !t.value.done && t.value.due_at && new Date(t.value.due_at) < new Date());
+const late = computed(() => !t.value.done && isLate(t.value.due_at));
 const notes = computed(() => (props.showNotes && t.value.notes ? notesPreview(t.value.notes) : ''));
 const context = computed(() => props.showProject && project.value);
 // The Jira link sits at the end of the project line, or of the state line when there is no project line.
@@ -41,7 +41,7 @@ const contextLine = computed(() => Boolean(context.value || notes.value));
       <ImportanceBadge :task="task" />
       <span v-if="task.due_at" class="due" :class="{ late }">
         <Clock :size="14" aria-hidden="true" />{{ formatDue(task.due_at) }}
-        <Bell v-if="task.reminder_minutes !== null && !task.done" :size="14" aria-label="Rappel actif" />
+        <template v-if="task.reminder_hour != null && !task.done"><Bell :size="14" aria-label="Rappel" />{{ formatHour(task.reminder_hour) }}</template>
       </span>
       <span v-if="task.attachment_count" class="attach-count" :title="`${task.attachment_count} pièce(s) jointe(s)`"><Paperclip :size="13" aria-hidden="true" />{{ task.attachment_count }}</span>
       <TaskLink v-if="!contextLine" class="push" :href="task.link" />
