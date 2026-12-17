@@ -5,9 +5,9 @@ import {
 } from 'lucide-vue-next';
 import { computed, onMounted, ref, watch } from 'vue';
 import { api, setUnauthorizedHandler } from './api.js';
-import { dayDiff } from './dates.js';
+import { dayDiff, dueOnDay, formatDue } from './dates.js';
 import { syncPush } from './push.js';
-import { groupByClient } from './clients.js';
+import { filterByClient, groupByClient } from './clients.js';
 import { fileDrag, installFileDrop } from './attachments.js';
 import AttachmentLibrary from './components/AttachmentLibrary.vue';
 import EmailImport from './components/EmailImport.vue';
@@ -21,7 +21,8 @@ import SettingsPanel from './components/SettingsPanel.vue';
 import TaskEditor from './components/TaskEditor.vue';
 import TaskInfo from './components/TaskInfo.vue';
 import DragLayer from './components/DragLayer.vue';
-import { drag, dropClass, onTaskDrop, vTaskDrag } from './taskDrag.js';
+import DayColumn from './components/DayColumn.vue';
+import { drag, dropClass, onTaskDrop, onTaskDropDay, vTaskDrag } from './taskDrag.js';
 import { byPriority, isUrgent, matchesFilter } from './priority.js';
 import { IMPORTANCES, PRIORITIES } from './priorityUi.js';
 import { ANDROID_APK_URL, isAndroidBrowser, isNative, nativeCall, nativeSync, sharedTaskDraft } from './native.js';
@@ -327,6 +328,30 @@ function announceMove(taskId, projectId, back) {
 }
 
 onTaskDrop(moveToProject);
+
+/** Calendar column: a task dropped on a day gets that day as due date (same time, 09:00 if it had none). */
+async function moveToDay(task, key) {
+  const local = tasks.value.find((t) => t.id === task?.id);
+  if (!local) return;
+  const dueAt = dueOnDay(local.due_at, key);
+  if (dueAt === local.due_at) return;
+  const back = { due_at: local.due_at, reminder_minutes: local.reminder_minutes };
+  const patch = { due_at: dueAt };
+  // A task without a due date had no reminder: it gets the default one, like a new task.
+  if (!local.due_at && local.reminder_minutes == null) patch.reminder_minutes = DEFAULT_REMINDER;
+  await guard(async () => {
+    Object.assign(local, await api.updateTask(local.id, patch));
+    notify(`Échéance : ${formatDue(dueAt)}`, {
+      label: 'Annuler',
+      run: () => guard(async () => {
+        Object.assign(local, await api.updateTask(local.id, back));
+      }),
+    });
+  });
+}
+
+onTaskDropDay(moveToDay);
+const dayColumnTasks = computed(() => filterByClient(projects.value, tasks.value, clientFilter.value).tasks);
 
 async function stagesChanged(stages) {
   const project = projectById.value[editingProject.value?.id];
@@ -660,6 +685,7 @@ async function deleteProject() {
       @attachments="editingTask.attachment_count = $event; libraryVersion++" @error="notify"
       :clients="clients"
     />
+    <DayColumn v-if="view === 'dashboard'" :tasks="dayColumnTasks" :project-by-id="projectById" @open="editingTask = $event" />
     <DragLayer :projects="projects" :project-by-id="projectById" />
     <div v-if="fileDrag.active && !editingTask && !emailQueue.length" class="email-zones" aria-hidden="true">
       <div class="email-zone" :class="{ hot: fileDrag.zone === 'email-create' }" data-drop-zone="email-create">

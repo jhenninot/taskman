@@ -666,3 +666,43 @@ button.danger-fill { background: var(--danger); border-color: var(--danger); col
 }
 .meta .project .dot { margin: 0; }
 .meta .tlink.push { margin-left: auto; }
+
+/* Calendar column on the right of the dashboard (desktop only): drop a task on a day to set its due date. */
+.daycol { display: none; }
+@media (min-width: 1100px) {
+  .daycol {
+    display: flex; flex-direction: column; width: 320px; flex: none; margin-left: auto;
+    background: var(--surface); border-left: 1px solid var(--border); padding: 1rem .9rem .75rem;
+    position: sticky; top: 0; height: 100vh; height: 100dvh;
+  }
+}
+.daycol-title { display: flex; align-items: center; gap: .45rem; margin: .45rem 0 .6rem; font-size: 1rem; }
+.daycol-nav { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: .85rem; margin-bottom: .6rem; }
+.daycol-btns { display: flex; gap: .25rem; }
+.daycol-btns button { padding: .15rem .5rem; font-size: .8rem; display: inline-flex; align-items: center; }
+.daycol-scroll { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 4px 4px 4px 0; margin-right: -4px; }
+.dday { flex: none; border: 1px solid var(--border); border-radius: var(--radius); padding: .4rem .55rem; min-height: 46px; transition: background .1s, box-shadow .1s; }
+.dday.weekend { background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
+.dday.today { border-color: var(--accent); }
+.dday.today .dday-head b { color: var(--accent); }
+.dday.late { border-color: color-mix(in srgb, var(--danger) 35%, transparent); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); }
+.dday.late .dday-head b { color: var(--danger); }
+.dday-head { display: flex; justify-content: space-between; align-items: baseline; font-size: .82rem; margin-bottom: .2rem; }
+.dday-head b::first-letter { text-transform: uppercase; }
+.dday-head small { color: var(--muted); }
+.daycol.dragging .dday[data-drop-day] { outline: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: -1px; }
+.daycol .dday.hot {
+  outline: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.dtask {
+  display: flex; align-items: center; gap: .45rem; width: 100%; text-align: left; margin-top: 3px;
+  padding: .3rem .45rem; font-size: .8rem; border-radius: 7px; background: var(--surface);
+}
+.dtask:hover { border-color: var(--accent); }
+.dtask i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.dtask-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dtask small { color: var(--muted); flex: none; }
+.dday.late .dtask small { color: var(--danger); }
+.dtask.incoming { border: 1px dashed var(--accent); background: var(--accent-soft); color: var(--accent); }
+.daycol-hint { color: var(--muted); font-size: .75rem; margin: .5rem 0 0; }

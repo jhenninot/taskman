@@ -39,3 +39,18 @@ export const REMINDER_CHOICES = [
   { value: 120, label: '2 h avant' },
   { value: 1440, label: '1 jour avant' },
 ];
+
+/** 'YYYY-MM-DD' of a date, in local time. */
+export function dayKey(d) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * New due date (ISO) when a task is dropped on a calendar day: the day changes, the time of the current
+ * due date is kept (09:00 when the task had none).
+ */
+export function dueOnDay(currentIso, key) {
+  const [y, m, d] = key.split('-').map(Number);
+  const cur = currentIso ? new Date(currentIso) : null;
+  return new Date(y, m - 1, d, cur ? cur.getHours() : 9, cur ? cur.getMinutes() : 0).toISOString();
+}
