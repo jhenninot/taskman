@@ -139,6 +139,12 @@ test('API agendas : ajout, adresse jamais renvoyée, rendez-vous, erreur gardée
   assert.match(failed.last_error, /refusée/);
   assert.equal(failed.event_count, cal.event_count);
 
+  // Name and colour can be changed afterwards.
+  const { body: renamed } = await agent.patch(`/api/calendars/${cal.id}`).send({ name: 'Famille', color: '#E11D48' }).expect(200);
+  assert.deepEqual([renamed.name, renamed.color], ['Famille', '#e11d48']);
+  assert.equal((await agent.get('/api/calendars/events').expect(200)).body[0].color, '#e11d48');
+  await agent.patch(`/api/calendars/${cal.id}`).send({ color: 'rouge' }).expect(400);
+
   // Disabled calendars are hidden from the events.
   await agent.patch(`/api/calendars/${cal.id}`).send({ enabled: false }).expect(200);
   assert.equal((await agent.get('/api/calendars/events').expect(200)).body.length, 0);
