@@ -45,6 +45,28 @@ function move(dir) {
   anchor.value = shiftAnchor(mode.value, anchor.value, dir);
   if (mode.value === 'month') selected.value = isCurrent.value ? todayKey.value : dayKey(anchor.value);
 }
+// Phone: a horizontal swipe changes the period (left = next, right = previous). A task being dragged
+// (long press) or a mostly vertical gesture (scrolling) is not a swipe.
+const SWIPE_MIN = 60;
+const slide = ref(''); // 'next' | 'prev': direction of the last change, for the slide-in animation
+let touch = null;
+function onTouchStart(e) {
+  touch = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+}
+function onTouchEnd(e) {
+  const start = touch;
+  touch = null;
+  const end = e.changedTouches[0];
+  if (!start || !end || !mobile.value || drag.task) return;
+  const dx = end.clientX - start.x;
+  const dy = end.clientY - start.y;
+  if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < 1.5 * Math.abs(dy) || Date.now() - start.t > 800) return;
+  swipe(dx < 0 ? 1 : -1);
+}
+function swipe(dir) {
+  slide.value = dir > 0 ? 'next' : 'prev';
+  move(dir);
+}
 function goToday() {
   anchor.value = new Date();
   selected.value = todayKey.value;
@@ -126,7 +148,10 @@ const marks = (d) => ({ events: Math.min(d.events.length, 3), tasks: d.tasks.len
 </script>
 
 <template>
-  <div class="cal" :class="[`cal--${mode}`, { dragging: drag.task, mobile }]">
+  <div
+    class="cal" :class="[`cal--${mode}`, { dragging: drag.task, mobile }]"
+    @touchstart.passive="onTouchStart" @touchend="onTouchEnd" @touchcancel="touch = null"
+  >
     <div class="cal-bar">
       <div class="segmented" role="group" aria-label="Période">
         <button v-for="m in CALENDAR_MODES" :key="m.key" :aria-pressed="mode === m.key" @click="setMode(m.key)">
@@ -134,9 +159,9 @@ const marks = (d) => ({ events: Math.min(d.events.length, 3), tasks: d.tasks.len
         </button>
       </div>
       <span class="cal-nav">
-        <button class="icon" :title="mode === 'month' ? 'Mois précédent' : 'Semaine précédente'" aria-label="Précédent" @click="move(-1)"><ChevronLeft :size="16" /></button>
+        <button class="icon" :title="mode === 'month' ? 'Mois précédent' : 'Semaine précédente'" aria-label="Précédent" @click="swipe(-1)"><ChevronLeft :size="16" /></button>
         <button :disabled="isCurrent && (mode !== 'days' || days[0].today)" @click="goToday">{{ mobile ? 'Auj.' : 'Aujourd’hui' }}</button>
-        <button class="icon" :title="mode === 'month' ? 'Mois suivant' : 'Semaine suivante'" aria-label="Suivant" @click="move(1)"><ChevronRight :size="16" /></button>
+        <button class="icon" :title="mode === 'month' ? 'Mois suivant' : 'Semaine suivante'" aria-label="Suivant" @click="swipe(1)"><ChevronRight :size="16" /></button>
       </span>
       <b class="cal-range">{{ range }}</b>
       <span class="cal-hint hide-mobile">Glissez une tâche sur un jour pour fixer son échéance</span>
@@ -149,93 +174,95 @@ const marks = (d) => ({ events: Math.min(d.events.length, 3), tasks: d.tasks.len
       </button>
     </div>
 
-    <!-- Month on a computer: grid of weeks -->
-    <div v-if="mode === 'month' && !mobile" class="cal-month" :style="{ gridTemplateRows: `auto repeat(${days.length / 7}, minmax(110px, 1fr))` }">
-      <div v-for="h in weekHeads" :key="h" class="cal-mhead">{{ h }}</div>
-      <div
-        v-for="d in days" :key="d.key" class="cal-mcell" :data-drop-day="d.key"
-        :class="{ today: d.today, outside: d.outside, weekend: d.weekend, hot: hot(d) }"
-      >
-        <div class="cal-mnum"><span>{{ d.num }}</span><button class="cal-add" title="Nouvelle tâche ce jour" aria-label="Nouvelle tâche ce jour" @click="emit('new', d.key)"><Plus :size="13" /></button></div>
-        <template v-for="it in items(d).slice(0, MONTH_ITEMS)" :key="it.key">
-          <div v-if="it.kind === 'event'" class="devent" :class="{ allday: it.e.all_day }" :style="{ '--ev': it.e.color }" :title="eventTitle(it.e, d.key)">
-            <span class="dtask-title"><small v-if="monthTime(it.e, d.key)">{{ monthTime(it.e, d.key) }} </small>{{ it.e.title }}</span>
-          </div>
-          <button v-else v-task-drag="it.t" class="dtask" :class="{ late: d.past, leaving: leaving(it.t, d) }" @click="emit('open', it.t)">
-            <i :style="{ background: color(it.t) }"></i><span class="dtask-title">{{ it.t.title }}</span>
-          </button>
-        </template>
-        <div v-if="preview(d)" class="dtask incoming" aria-hidden="true">
-          <i :style="{ background: color(drag.task) }"></i><span class="dtask-title">{{ drag.task.title }}</span>
-        </div>
-        <button v-if="items(d).length > MONTH_ITEMS" class="link cal-more" @click="openWeek(d.key)">+ {{ items(d).length - MONTH_ITEMS }} autre{{ items(d).length - MONTH_ITEMS > 1 ? 's' : '' }}</button>
-      </div>
-    </div>
-
-    <!-- Month on a phone: mini month, the chosen day below -->
-    <template v-else-if="mode === 'month'">
-      <div class="cal-mini">
-        <span v-for="h in weekHeads" :key="h" class="cal-mini-head">{{ h.charAt(0) }}</span>
-        <button
-          v-for="d in days" :key="d.key" class="cal-mini-day" :data-drop-day="d.key"
-          :class="{ today: d.today, outside: d.outside, sel: selectedDay?.key === d.key, hot: hot(d) }"
-          :aria-label="`${d.long}${count(d) ? ` : ${count(d)}` : ''}`" @click="selected = d.key"
+    <div :key="`${mode}:${range}`" class="cal-body" :class="slide && `slide-${slide}`" @animationend="slide = ''">
+      <!-- Month on a computer: grid of weeks -->
+      <div v-if="mode === 'month' && !mobile" class="cal-month" :style="{ gridTemplateRows: `auto repeat(${days.length / 7}, minmax(110px, 1fr))` }">
+        <div v-for="h in weekHeads" :key="h" class="cal-mhead">{{ h }}</div>
+        <div
+          v-for="d in days" :key="d.key" class="cal-mcell" :data-drop-day="d.key"
+          :class="{ today: d.today, outside: d.outside, weekend: d.weekend, hot: hot(d) }"
         >
-          <span>{{ d.num }}</span>
-          <span class="cal-marks">
-            <i v-for="n in marks(d).events" :key="`e${n}`" class="ev"></i>
-            <i v-if="marks(d).tasks" class="tk"></i>
-          </span>
-        </button>
+          <div class="cal-mnum"><span>{{ d.num }}</span><button class="cal-add" title="Nouvelle tâche ce jour" aria-label="Nouvelle tâche ce jour" @click="emit('new', d.key)"><Plus :size="13" /></button></div>
+          <template v-for="it in items(d).slice(0, MONTH_ITEMS)" :key="it.key">
+            <div v-if="it.kind === 'event'" class="devent" :class="{ allday: it.e.all_day }" :style="{ '--ev': it.e.color }" :title="eventTitle(it.e, d.key)">
+              <span class="dtask-title"><small v-if="monthTime(it.e, d.key)">{{ monthTime(it.e, d.key) }} </small>{{ it.e.title }}</span>
+            </div>
+            <button v-else v-task-drag="it.t" class="dtask" :class="{ late: d.past, leaving: leaving(it.t, d) }" @click="emit('open', it.t)">
+              <i :style="{ background: color(it.t) }"></i><span class="dtask-title">{{ it.t.title }}</span>
+            </button>
+          </template>
+          <div v-if="preview(d)" class="dtask incoming" aria-hidden="true">
+            <i :style="{ background: color(drag.task) }"></i><span class="dtask-title">{{ drag.task.title }}</span>
+          </div>
+          <button v-if="items(d).length > MONTH_ITEMS" class="link cal-more" @click="openWeek(d.key)">+ {{ items(d).length - MONTH_ITEMS }} autre{{ items(d).length - MONTH_ITEMS > 1 ? 's' : '' }}</button>
+        </div>
       </div>
-      <section
-        v-if="selectedDay" class="cday" :data-drop-day="selectedDay.key"
-        :class="{ today: selectedDay.today, hot: hot(selectedDay) }"
-      >
-        <div class="cday-head">
-          <b>{{ selectedDay.today ? `Aujourd’hui · ${selectedDay.short}` : selectedDay.long }}</b>
-          <small>{{ hot(selectedDay) ? 'déposer ici' : count(selectedDay) }}</small>
-        </div>
-        <template v-for="it in items(selectedDay)" :key="it.key">
-          <div v-if="it.kind === 'event'" class="devent" :class="{ allday: it.e.all_day }" :style="{ '--ev': it.e.color }" :title="eventTitle(it.e, selectedDay.key)">
-            <span class="dtask-title">{{ it.e.title }}</span><small>{{ eventTime(it.e, selectedDay.key) }}</small>
-          </div>
-          <button v-else v-task-drag="it.t" class="dtask" :class="{ late: selectedDay.past, leaving: leaving(it.t, selectedDay) }" @click="emit('open', it.t)">
-            <i :style="{ background: color(it.t) }"></i><span class="dtask-title">{{ it.t.title }}</span>
-            <small v-if="it.t.reminder_hour != null" class="dtask-bell"><Bell :size="12" aria-hidden="true" />{{ formatHour(it.t.reminder_hour) }}</small>
-          </button>
-        </template>
-        <p v-if="!items(selectedDay).length" class="cday-empty">Rien ce jour-là</p>
-        <button class="link cday-new" @click="emit('new', selectedDay.key)"><Plus :size="14" aria-hidden="true" />Tâche ce jour</button>
-      </section>
-    </template>
 
-    <!-- Week / 7 days: one column per day (a list of days on a phone) -->
-    <div v-else class="cal-cols">
-      <section
-        v-for="d in days" :key="d.key" class="cday" :data-drop-day="d.key"
-        :class="{ today: d.today, weekend: d.weekend, past: d.past, hot: hot(d), empty: !items(d).length && !preview(d) }"
-      >
-        <div class="cday-head">
-          <b>{{ mobile && (d.label !== d.short) ? `${d.label} · ${d.short}` : d.label }}</b>
-          <small v-if="hot(d)">déposer ici</small>
-          <small v-else-if="count(d)">{{ count(d) }}</small>
-        </div>
-        <template v-for="it in items(d)" :key="it.key">
-          <div v-if="it.kind === 'event'" class="devent" :class="{ allday: it.e.all_day }" :style="{ '--ev': it.e.color }" :title="eventTitle(it.e, d.key)">
-            <span class="dtask-title">{{ it.e.title }}</span><small>{{ eventTime(it.e, d.key) }}</small>
-          </div>
-          <button v-else v-task-drag="it.t" class="dtask" :class="{ late: d.past, leaving: leaving(it.t, d) }" @click="emit('open', it.t)">
-            <i :style="{ background: color(it.t) }"></i><span class="dtask-title">{{ it.t.title }}</span>
-            <small v-if="it.t.reminder_hour != null" class="dtask-bell" title="Rappel"><Bell :size="12" aria-hidden="true" />{{ formatHour(it.t.reminder_hour) }}</small>
+      <!-- Month on a phone: mini month, the chosen day below -->
+      <template v-else-if="mode === 'month'">
+        <div class="cal-mini">
+          <span v-for="h in weekHeads" :key="h" class="cal-mini-head">{{ h.charAt(0) }}</span>
+          <button
+            v-for="d in days" :key="d.key" class="cal-mini-day" :data-drop-day="d.key"
+            :class="{ today: d.today, outside: d.outside, sel: selectedDay?.key === d.key, hot: hot(d) }"
+            :aria-label="`${d.long}${count(d) ? ` : ${count(d)}` : ''}`" @click="selected = d.key"
+          >
+            <span>{{ d.num }}</span>
+            <span class="cal-marks">
+              <i v-for="n in marks(d).events" :key="`e${n}`" class="ev"></i>
+              <i v-if="marks(d).tasks" class="tk"></i>
+            </span>
           </button>
-        </template>
-        <div v-if="preview(d)" class="dtask incoming" aria-hidden="true">
-          <i :style="{ background: color(drag.task) }"></i><span class="dtask-title">{{ drag.task.title }}</span>
-          <small v-if="previewHour != null" class="dtask-bell"><Bell :size="12" aria-hidden="true" />{{ formatHour(previewHour) }}</small>
         </div>
-        <button class="cday-add" title="Nouvelle tâche ce jour" aria-label="Nouvelle tâche ce jour" @click="emit('new', d.key)"><Plus :size="14" /></button>
-      </section>
+        <section
+          v-if="selectedDay" class="cday" :data-drop-day="selectedDay.key"
+          :class="{ today: selectedDay.today, hot: hot(selectedDay) }"
+        >
+          <div class="cday-head">
+            <b>{{ selectedDay.today ? `Aujourd’hui · ${selectedDay.short}` : selectedDay.long }}</b>
+            <small>{{ hot(selectedDay) ? 'déposer ici' : count(selectedDay) }}</small>
+          </div>
+          <template v-for="it in items(selectedDay)" :key="it.key">
+            <div v-if="it.kind === 'event'" class="devent" :class="{ allday: it.e.all_day }" :style="{ '--ev': it.e.color }" :title="eventTitle(it.e, selectedDay.key)">
+              <span class="dtask-title">{{ it.e.title }}</span><small>{{ eventTime(it.e, selectedDay.key) }}</small>
+            </div>
+            <button v-else v-task-drag="it.t" class="dtask" :class="{ late: selectedDay.past, leaving: leaving(it.t, selectedDay) }" @click="emit('open', it.t)">
+              <i :style="{ background: color(it.t) }"></i><span class="dtask-title">{{ it.t.title }}</span>
+              <small v-if="it.t.reminder_hour != null" class="dtask-bell"><Bell :size="12" aria-hidden="true" />{{ formatHour(it.t.reminder_hour) }}</small>
+            </button>
+          </template>
+          <p v-if="!items(selectedDay).length" class="cday-empty">Rien ce jour-là</p>
+          <button class="link cday-new" @click="emit('new', selectedDay.key)"><Plus :size="14" aria-hidden="true" />Tâche ce jour</button>
+        </section>
+      </template>
+
+      <!-- Week / 7 days: one column per day (a list of days on a phone) -->
+      <div v-else class="cal-cols">
+        <section
+          v-for="d in days" :key="d.key" class="cday" :data-drop-day="d.key"
+          :class="{ today: d.today, weekend: d.weekend, past: d.past, hot: hot(d), empty: !items(d).length && !preview(d) }"
+        >
+          <div class="cday-head">
+            <b>{{ mobile && (d.label !== d.short) ? `${d.label} · ${d.short}` : d.label }}</b>
+            <small v-if="hot(d)">déposer ici</small>
+            <small v-else-if="count(d)">{{ count(d) }}</small>
+          </div>
+          <template v-for="it in items(d)" :key="it.key">
+            <div v-if="it.kind === 'event'" class="devent" :class="{ allday: it.e.all_day }" :style="{ '--ev': it.e.color }" :title="eventTitle(it.e, d.key)">
+              <span class="dtask-title">{{ it.e.title }}</span><small>{{ eventTime(it.e, d.key) }}</small>
+            </div>
+            <button v-else v-task-drag="it.t" class="dtask" :class="{ late: d.past, leaving: leaving(it.t, d) }" @click="emit('open', it.t)">
+              <i :style="{ background: color(it.t) }"></i><span class="dtask-title">{{ it.t.title }}</span>
+              <small v-if="it.t.reminder_hour != null" class="dtask-bell" title="Rappel"><Bell :size="12" aria-hidden="true" />{{ formatHour(it.t.reminder_hour) }}</small>
+            </button>
+          </template>
+          <div v-if="preview(d)" class="dtask incoming" aria-hidden="true">
+            <i :style="{ background: color(drag.task) }"></i><span class="dtask-title">{{ drag.task.title }}</span>
+            <small v-if="previewHour != null" class="dtask-bell"><Bell :size="12" aria-hidden="true" />{{ formatHour(previewHour) }}</small>
+          </div>
+          <button class="cday-add" title="Nouvelle tâche ce jour" aria-label="Nouvelle tâche ce jour" @click="emit('new', d.key)"><Plus :size="14" /></button>
+        </section>
+      </div>
     </div>
   </div>
 </template>
