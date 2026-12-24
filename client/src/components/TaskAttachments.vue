@@ -11,7 +11,10 @@ import AttachmentThumb from './AttachmentThumb.vue';
  * Attachments section of the task editor. For an existing task, every change is saved at once.
  * For a new task, files wait in `pending` and the editor sends them with the task (see takePending).
  */
-const props = defineProps({ taskId: { type: Number, default: null } });
+const props = defineProps({
+  taskId: { type: Number, default: null },
+  readonly: { type: Boolean, default: false }, // files can only be opened; nothing is shown without any
+});
 const emit = defineEmits(['count', 'error']);
 
 const items = ref([]); // attachments of the task (or library files picked for a new task)
@@ -28,7 +31,7 @@ const report = () => emit('count', items.value.length);
 
 onMounted(async () => {
   if (props.taskId) items.value = await api.attachments({ task_id: props.taskId }).catch(() => []);
-  document.addEventListener('paste', onPaste);
+  if (!props.readonly) document.addEventListener('paste', onPaste);
 });
 onBeforeUnmount(() => document.removeEventListener('paste', onPaste));
 
@@ -110,12 +113,12 @@ defineExpose({ addFiles, takePending, added });
 </script>
 
 <template>
-  <div class="field attachments">
+  <div v-if="!readonly || count" class="field attachments">
     <div class="att-head">
       <span class="field-label with-icon"><Paperclip :size="15" aria-hidden="true" />Pièces jointes<span v-if="count" class="hint">&nbsp;({{ count }} · {{ formatSize(total) }})</span></span>
       <span class="spacer"></span>
-      <button type="button" class="with-icon small hide-touch" @click="showPicker = true"><Library :size="15" aria-hidden="true" />Depuis la bibliothèque</button>
-      <button type="button" class="with-icon small hide-touch" @click="fileInput.click()"><Upload :size="15" aria-hidden="true" />Ajouter</button>
+      <button v-if="!readonly" type="button" class="with-icon small hide-touch" @click="showPicker = true"><Library :size="15" aria-hidden="true" />Depuis la bibliothèque</button>
+      <button v-if="!readonly" type="button" class="with-icon small hide-touch" @click="fileInput.click()"><Upload :size="15" aria-hidden="true" />Ajouter</button>
     </div>
     <ul class="att-grid">
       <li v-for="a in items" :key="`a${a.id}`" class="att-tile">
@@ -123,7 +126,7 @@ defineExpose({ addFiles, takePending, added });
           <AttachmentThumb :attachment="a" />
           <span class="att-caption"><span class="att-name">{{ a.name }}</span><span class="hint">{{ fileMeta(a) }}</span></span>
         </button>
-        <button type="button" class="att-remove" :title="taskId ? 'Retirer de la tâche (reste dans la bibliothèque)' : 'Retirer'" aria-label="Retirer" @click="remove(a)"><X :size="14" /></button>
+        <button v-if="!readonly" type="button" class="att-remove" :title="taskId ? 'Retirer de la tâche (reste dans la bibliothèque)' : 'Retirer'" aria-label="Retirer" @click="remove(a)"><X :size="14" /></button>
       </li>
       <li v-for="(f, i) in pendingFiles" :key="`p${i}`" class="att-tile">
         <span class="att-open">
@@ -138,12 +141,12 @@ defineExpose({ addFiles, takePending, added });
           <span class="att-caption"><span class="att-name">{{ u.name }}</span></span>
         </span>
       </li>
-      <li class="att-drop hide-touch">
+      <li v-if="!readonly" class="att-drop hide-touch">
         <UploadCloud :size="24" aria-hidden="true" />
         <span>Glisser des fichiers ici<br />ou <b>Ctrl+V</b> pour coller une capture</span>
       </li>
     </ul>
-    <div class="att-mobile-actions show-touch">
+    <div v-if="!readonly" class="att-mobile-actions show-touch">
       <button type="button" @click="photoInput.click()"><Camera :size="20" aria-hidden="true" />Photo</button>
       <button type="button" @click="fileInput.click()"><FolderOpen :size="20" aria-hidden="true" />Fichier</button>
       <button type="button" @click="showPicker = true"><Library :size="20" aria-hidden="true" />Bibliothèque</button>

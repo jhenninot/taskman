@@ -1,7 +1,7 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { api } from '../api.js';
-import { ExternalLink, FolderInput, Link, Maximize2, Minimize2, RotateCcw, X } from 'lucide-vue-next';
+import { ExternalLink, FolderInput, Link } from 'lucide-vue-next';
 import { DEFAULT_REMINDER_HOUR, REMINDER_CHOICES } from '../dates.js';
 import { linkLabel } from '../links.js';
 import MoveSheet from './MoveSheet.vue';
@@ -10,7 +10,9 @@ import RichTextEditor from './RichTextEditor.vue';
 import TaskAttachments from './TaskAttachments.vue';
 import { filesFromEvent, hasFiles } from '../attachments.js';
 import { IMPORTANCES, PRIORITIES } from '../priorityUi.js';
+import { useTaskDialog } from '../taskDialog.js';
 import CriteriaPill from './CriteriaPill.vue';
+import WindowButtons from './WindowButtons.vue';
 
 const props = defineProps({
   task: { type: Object, required: true },
@@ -18,48 +20,11 @@ const props = defineProps({
   clients: { type: Array, default: () => [] },
   defaultReminder: { type: Number, default: DEFAULT_REMINDER_HOUR },
 });
-const emit = defineEmits(['save', 'delete', 'close', 'attachments', 'error']);
+const emit = defineEmits(['save', 'delete', 'cancel', 'close', 'attachments', 'error']);
 const attachments = ref(null);
 const dropping = ref(false);
 
-// Window size: resizable from its bottom-right corner, or full screen. Both are remembered.
-const SIZE_KEY = 'taskman.taskDialog';
-const stored = JSON.parse(localStorage.getItem(SIZE_KEY) ?? '{}');
-const full = ref(Boolean(stored.full));
-const size = ref(stored.width && stored.height ? { width: stored.width, height: stored.height } : null);
-const dialog = ref(null);
-const notesMax = ref(null); // the notes grow with the window
-const remember = () => localStorage.setItem(SIZE_KEY, JSON.stringify({ full: full.value, ...(size.value ?? {}) }));
-function toggleFull() {
-  full.value = !full.value;
-  remember();
-}
-function resetSize() {
-  size.value = null;
-  full.value = false;
-  localStorage.removeItem(SIZE_KEY);
-  if (dialog.value) dialog.value.style.width = dialog.value.style.height = '';
-}
-const dialogStyle = computed(() => (full.value || !size.value ? {} : { width: `${size.value.width}px`, height: `${size.value.height}px` }));
-let observer;
-let settled = false;
-onMounted(() => {
-  observer = new ResizeObserver(() => {
-    const el = dialog.value;
-    if (!el) return;
-    notesMax.value = Math.max(160, el.clientHeight - 470);
-    // A size change made with the corner handle (not by opening, content or full screen) is kept.
-    const { width, height } = el.style;
-    if (settled && !full.value && width && height) {
-      size.value = { width: parseInt(width, 10), height: parseInt(height, 10) };
-      remember();
-    }
-  });
-  observer.observe(dialog.value);
-  setTimeout(() => { settled = true; }, 300);
-});
-onBeforeUnmount(() => observer?.disconnect());
-const canResize = window.matchMedia('(min-width: 761px)').matches;
+const { dialog, full, size, notesMax, canResize, dialogStyle, toggleFull, resetSize } = useTaskDialog();
 
 /** Picture inserted in the notes: stored as an attachment of the task (linked on save for a new task). */
 async function uploadImage(file) {
@@ -160,15 +125,10 @@ function save() {
           <CriteriaPill v-model="form.importance" :options="IMPORTANCES" title="Importance" empty-key="none" />
         </span>
         <span class="spacer"></span>
-        <button v-if="canResize && (size || full)" type="button" class="icon" title="Taille par défaut" aria-label="Taille par défaut" @click="resetSize">
-          <RotateCcw :size="16" />
-        </button>
-        <button v-if="canResize" type="button" class="icon" :title="full ? 'Réduire' : 'Plein écran'" :aria-label="full ? 'Réduire' : 'Plein écran'" @click="toggleFull">
-          <Minimize2 v-if="full" :size="17" /><Maximize2 v-else :size="17" />
-        </button>
-        <button type="button" class="icon" title="Fermer sans enregistrer" aria-label="Fermer sans enregistrer" @click="emit('close')">
-          <X :size="19" />
-        </button>
+        <WindowButtons
+          :can-resize="canResize" :full="full" :resized="Boolean(size)" close-label="Fermer sans enregistrer"
+          @reset="resetSize" @toggle-full="toggleFull" @close="emit('close')"
+        />
       </div>
       <label>
         Titre
@@ -228,7 +188,7 @@ function save() {
       <div class="actions">
         <button v-if="!isNew" type="button" class="danger" @click="emit('delete')">Supprimer</button>
         <span class="spacer"></span>
-        <button type="button" @click="emit('close')">Annuler</button>
+        <button type="button" @click="emit('cancel')">Annuler</button>
         <button class="primary">Enregistrer</button>
       </div>
     </form>

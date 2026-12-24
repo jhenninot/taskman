@@ -19,6 +19,7 @@ import LoginView from './components/LoginView.vue';
 import ProjectEditor from './components/ProjectEditor.vue';
 import SettingsPanel from './components/SettingsPanel.vue';
 import TaskEditor from './components/TaskEditor.vue';
+import TaskView from './components/TaskView.vue';
 import TaskInfo from './components/TaskInfo.vue';
 import DragLayer from './components/DragLayer.vue';
 import DayColumn from './components/DayColumn.vue';
@@ -35,6 +36,21 @@ const tasks = ref([]);
 const view = ref('dashboard');
 const quickTitle = ref('');
 const editingTask = ref(null);
+// An existing task opens in reading mode; « Modifier » switches the window to the editor.
+const editMode = ref(false);
+watch(editingTask, () => { editMode.value = false; }, { flush: 'sync' });
+// Tasks are reloaded when the app comes back to the front: show the current version.
+const viewedTask = computed(() => (editingTask.value?.id && !editMode.value
+  ? tasks.value.find((t) => t.id === editingTask.value.id) ?? editingTask.value : null));
+function editTask() {
+  editingTask.value = viewedTask.value;
+  editMode.value = true;
+}
+/** Leaves the editor for the reading mode, or closes the window (reading mode, new task). */
+function leaveTask() {
+  if (editMode.value) editMode.value = false;
+  else editingTask.value = null;
+}
 const editingProject = ref(null);
 const showSettings = ref(false);
 const library = ref(null);
@@ -133,7 +149,7 @@ function takeTaskFromUrl(url) {
 
 /** Android back button: closes the open panel; returns false when there is nothing to close. */
 function goBack() {
-  if (editingTask.value) editingTask.value = null;
+  if (editingTask.value) leaveTask();
   else if (editingProject.value) editingProject.value = null;
   else if (showClients.value) showClients.value = false;
   else if (showSettings.value) showSettings.value = false;
@@ -177,7 +193,7 @@ onMounted(async () => {
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     if (document.querySelector('.move-sheet, .preview-backdrop, .picker-backdrop, .email-backdrop')) return; // they close themselves first
-    if (editingTask.value) editingTask.value = null;
+    if (editingTask.value) leaveTask();
     else if (editingProject.value) editingProject.value = null;
     else if (showClients.value) showClients.value = false;
     else if (showSettings.value) showSettings.value = false;
@@ -686,9 +702,13 @@ async function deleteProject() {
       </ul>
     </main>
 
+    <TaskView
+      v-if="viewedTask" :key="`view-${viewedTask.id}`" :task="viewedTask" :project-by-id="projectById" :client-by-id="clientById"
+      @edit="editTask" @toggle="toggle(viewedTask)" @close="editingTask = null" @error="notify"
+    />
     <TaskEditor
-      v-if="editingTask" :key="editingTask.id ?? 'new'" :task="editingTask" :projects="projects"
-      :default-reminder="DEFAULT_REMINDER_HOUR" @save="saveTask" @delete="deleteTask" @close="editingTask = null"
+      v-else-if="editingTask" :key="editingTask.id ?? 'new'" :task="editingTask" :projects="projects"
+      :default-reminder="DEFAULT_REMINDER_HOUR" @save="saveTask" @delete="deleteTask" @cancel="leaveTask" @close="editingTask = null"
       @attachments="editingTask.attachment_count = $event; libraryVersion++" @error="notify"
       :clients="clients"
     />
